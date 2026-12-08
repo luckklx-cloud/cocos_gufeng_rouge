@@ -38,7 +38,7 @@
 
 **事件房**：首版不做 → [backlog.md](backlog.md)。
 
-房间权重：暂无定案，**三套提议**见难度草案文档，待你选。
+房间权重：**已确认方案 A（战斗为主）**，详见 [draft-difficulty-rooms.md](draft-difficulty-rooms.md)。
 
 ## 战斗【已确认】
 
