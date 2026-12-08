@@ -1,53 +1,48 @@
-# 场景与预制体创建清单（编辑器内操作）
+# 场景与预制体清单
 
-> 工程已用 **Cocos Creator 3.8.8** 打开。请按下列顺序在编辑器中创建（少写代码拼节点）。  
-> UI 分区参考：`docs/design/draft-controls-layout.md`（横屏 1334×750）。
+> UI 分区：`docs/design/draft-controls-layout.md`（横屏 1334×750）。  
+> 当前均为**占位**（引擎默认白块/按钮图 + 色调），可直接在编辑器打开预览。
 
-## 1. 场景
+## 1. 场景（已生成）
 
-| 场景路径 | 用途 | 挂载脚本 |
+| 场景 | 状态 | 说明 |
 | --- | --- | --- |
-| `assets/scenes/Boot.scene` | 启动：加载配置 | 根节点挂 `BootLoader`，`nextSceneName` = `MainMenu` |
-| `assets/scenes/MainMenu.scene` | 主界面 | 后续 `MainMenuView`（待做） |
-| `assets/scenes/Run.scene` | 局内探索+战斗 | 后续 `RunDirector`（待做） |
+| `assets/scenes/Boot.scene` | ✅ | 挂 `BootLoader`，加载配置后进 `MainMenu` |
+| `assets/scenes/MainMenu.scene` | ✅ | 标题 / 开始本局 / 三角色选择 |
+| `assets/scenes/Run.scene` | ✅ | 房间占位 + HUD + 摇杆 + 技能 + 圣物槽 + 英雄占位 |
 
-项目设置：已设设计分辨率 **1334×750** 横屏。
+启动场景 UUID 已写入 `settings/.../project.json` → Boot。若编辑器未生效：菜单 **项目 → 项目设置 → 通用 → 默认场景** 选 Boot。
 
-## 2. UI 预制体（`assets/prefabs/ui/`）
+## 2. UI 预制体（已生成 · `assets/prefabs/ui/`）
 
-| 预制体 | 说明 | 组件 |
-| --- | --- | --- |
-| `HUD.prefab` | 顶栏血量/续气/金币/暂停 | `HudView`（拖好 Label、ProgressBar） |
-| `VirtualJoystick.prefab` | 左下虚拟摇杆 | 后续摇杆脚本 |
-| `SkillButtons.prefab` | 右下攻防技能键 | 后续技能按钮脚本 |
-| `BackpackPanel.prefab` | 背包弹层 | 后续 |
-| `UpgradePickPanel.prefab` | 升级三选一 | 后续 |
-| `PauseMenu.prefab` | 暂停 | 后续 |
-| `MerchantPanel.prefab` | 商人 | 后续 |
-| `RelicSlots.prefab` | 右上圣物×4 | 后续 |
-
-## 3. 角色 / 战斗（`assets/prefabs/actors|combat/`）
-
-| 预制体 | 说明 |
+| 预制体 | 脚本 |
 | --- | --- |
-| `Hero_ZhengHang.prefab` 等 | 三角色占位（可用临时 Sprite） |
-| `WeaponOrbitSlot.prefab` | 环绕武器槽 |
-| `Enemy_Basic.prefab` | 小怪通用（换皮+读配置） |
-| `BossBase.prefab` | Boss 基类占位 |
+| `HUD.prefab` | `HudView` |
+| `VirtualJoystick.prefab` | `VirtualJoystickView` |
+| `SkillButtons.prefab` | `SkillButtonsView` |
+| `RelicSlots.prefab` | `RelicSlotsView` |
+| `PauseMenu.prefab` | `PauseMenuView` |
+| `BackpackPanel.prefab` | `BackpackPanelView` |
+| `UpgradePickPanel.prefab` | `UpgradePickPanelView` |
+| `MerchantPanel.prefab` | `MerchantPanelView` |
 
-## 4. 房间（`assets/prefabs/rooms/`）
+## 3. 角色 / 战斗 / 房间（已生成）
 
-| 预制体 | 说明 |
+| 路径 | 说明 |
 | --- | --- |
-| `Room_Combat.prefab` | 战斗房模板（横长） |
-| `Room_Merchant.prefab` | 商人房 |
-| `Room_Boss.prefab` | Boss 房（含杂兵刷点） |
+| `prefabs/actors/Hero_ZhengHang\|SuMo\|GuWuWang.prefab` | 三角色色块占位 |
+| `prefabs/actors/Enemy_Basic.prefab` / `BossBase.prefab` | 敌方占位 |
+| `prefabs/combat/WeaponOrbitSlot.prefab` | 环绕武器槽 |
+| `prefabs/rooms/Room_Combat\|Merchant\|Boss.prefab` | 房间模板 + 门口 + 刷怪点 |
 
-## 5. 建议操作顺序
+## 4. 重新生成
 
-1. 新建 `Boot.scene` → 挂 `BootLoader` → 预览是否能加载 `resources/configs`。  
-2. 新建空 `MainMenu.scene`，先能从 Boot 跳转。  
-3. 做 `HUD.prefab` + 挂 `HudView`，拖进 Run 或 MainMenu 验证绑定。  
-4. 其余预制体按玩法迭代补齐。
+```bash
+node tools/generate_placeholders.mjs
+```
 
-数值继续只改 `assets/resources/configs/*.json`，不要写进组件字段默认值里（除非编辑器引用）。
+会覆盖上述 scene/prefab（脚本 `.ts` 不会被覆盖）。
+
+## 5. 你需要后续提供的素材
+
+见 `docs/engineering/missing-art-assets.md`。

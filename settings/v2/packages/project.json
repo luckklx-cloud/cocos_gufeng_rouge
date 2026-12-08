@@ -6,7 +6,8 @@
       "height": 750,
       "fitWidth": false,
       "fitHeight": true
-    }
+    },
+    "startScene": "9739b3d6-3670-484c-9e3f-667aed0da24c"
   },
   "custom_joint_texture_layouts": []
 }
