@@ -15,6 +15,10 @@ Desktop.ini
 *.swo
 *~
 
+# Cocos Creator profiles (本机)
+profiles/
+.creator/
+
 # Logs & temp
 *.log
 *.tmp

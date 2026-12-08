@@ -30,9 +30,16 @@
 | 发布 | 微信小程序 |
 | 存档 | **微信本地存储** |
 | 网络 | **纯单机**（无服务端对局校验） |
-| 语言 | 待工程初始化后补（通常 TS） |
+| 语言 | TypeScript |
 
-玩法与系统细节以 `docs/design/` 为准，勿在实现里编造未文档化的系统。
+## 工程搭建原则【已确认】
+
+1. **预制体优先**：少用纯代码拼节点；场景以装配 Prefab 为主。  
+2. **数值不写死**：JSON 配置与逻辑、视觉表现分离（见 `docs/engineering/`）。  
+3. **结构完整**：`assets/prefabs|scripts|resources|scenes` 分层。  
+4. **中文注释** + 代码规范见 `docs/engineering/coding-standards.md`。
+
+玩法以 `docs/design/` 为准；工程约定以 `docs/engineering/` 为准。
 
 ## 工作流
 

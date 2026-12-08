@@ -1,0 +1,13 @@
+{
+  "designWidth": 1334,
+  "designHeight": 750,
+  "landscape": true,
+  "backpackCapacity": 20,
+  "maxEquippedWeapons": 5,
+  "maxEquippedRelics": 4,
+  "relicDropBossStages": [1, 2, 3, 4],
+  "relicDropFinalBoss": false,
+  "relicCodexCountForTrueEnding": 20,
+  "merchantStartStage": 2,
+  "damageCardMaxStacks": 3
+}

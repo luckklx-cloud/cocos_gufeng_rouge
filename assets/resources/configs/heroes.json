@@ -1,0 +1,37 @@
+{
+  "heroes": [
+    {
+      "id": "zheng_hang",
+      "displayName": "郑夯",
+      "maxHp": 120,
+      "moveSpeed": 100,
+      "qiMax": 100,
+      "qiOnHit": 8,
+      "qiOnKill": 12,
+      "qiOnHurt": 10,
+      "weaponPoolId": "pool_zheng_hang"
+    },
+    {
+      "id": "su_mo",
+      "displayName": "苏墨",
+      "maxHp": 85,
+      "moveSpeed": 112,
+      "qiMax": 100,
+      "qiOnHit": 7,
+      "qiOnKill": 18,
+      "qiOnHurt": 6,
+      "weaponPoolId": "pool_su_mo"
+    },
+    {
+      "id": "gu_wu_wang",
+      "displayName": "顾无妄",
+      "maxHp": 95,
+      "moveSpeed": 104,
+      "qiMax": 100,
+      "qiOnHit": 9,
+      "qiOnKill": 12,
+      "qiOnHurt": 6,
+      "weaponPoolId": "pool_gu_wu_wang"
+    }
+  ]
+}

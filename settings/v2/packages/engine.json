@@ -1,0 +1,31 @@
+{
+  "__version__": "1.0.12",
+  "modules": {
+    "graphics": true,
+    "gfx-webgl": true,
+    "gfx-webgl2": true,
+    "ui": true,
+    "particle": false,
+    "physics": false,
+    "physics-ammo": false,
+    "physics-cannon": false,
+    "physics-physx": false,
+    "physics-builtin": false,
+    "physics-2d": false,
+    "intersection-2d": true,
+    "primitive": true,
+    "profiler": true,
+    "occlusion-query": false,
+    "geometry-renderer": false,
+    "debug-renderer": false,
+    "particle-2d": true,
+    "audio": true,
+    "video": false,
+    "webview": false,
+    "tween": true,
+    "websocket": false,
+    "websocket-server": false,
+    "terrain": false,
+    "light-probe": false
+  }
+}
