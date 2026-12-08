@@ -8,7 +8,7 @@
 
 **不做：** 事件房→[backlog.md](backlog.md)；天赋重置；复活药；皇帝线；多结局；徒手。
 
-**横屏+摇杆（MVP）：** 整体 UI 见 [draft-controls-layout.md](draft-controls-layout.md)。
+**横屏+摇杆（MVP，暂时采纳）：** UI 见 [draft-controls-layout.md](draft-controls-layout.md)；**小地图不做**。圣物仅 Boss 掉。
 
 ## 一局流程【已确认】
 
