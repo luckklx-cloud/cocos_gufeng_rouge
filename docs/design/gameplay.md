@@ -42,7 +42,8 @@
 | 背包 | [draft-backpack.md](draft-backpack.md) |
 | 怪物 / 经验 / 魂 | [draft-monsters.md](draft-monsters.md) |
 | 圣物 + 图鉴 | [draft-relics-codex.md](draft-relics-codex.md) |
-| 竖屏布局建议 | [draft-controls-layout.md](draft-controls-layout.md) |
+| 横屏 UI | [draft-controls-layout.md](draft-controls-layout.md) |
+| 终局 / 轮回 | [draft-endings.md](draft-endings.md) |
 | 刷新价 / 商人 | [draft-economy.md](draft-economy.md) |
 | 四向天赋 | [draft-talent-tree.md](draft-talent-tree.md) |
 | 数值 / 血量 | [draft-numbers.md](draft-numbers.md) / [draft-hero-stats.md](draft-hero-stats.md) |

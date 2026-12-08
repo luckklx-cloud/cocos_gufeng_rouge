@@ -36,7 +36,7 @@
 | [design/draft-systems-ui.md](design/draft-systems-ui.md) | 暂停 / 教程 / 音量 |
 | [design/draft-controls-layout.md](design/draft-controls-layout.md) | **横屏**整体 UI 布局 |
 | [design/draft-relics-codex.md](design/draft-relics-codex.md) | **圣物名称/描述（20）** + 图鉴 |
-| [design/draft-endings.md](design/draft-endings.md) | 真结局「鸾出雾散」/ 轮回「雾尚未散」 |
+| [design/draft-endings.md](design/draft-endings.md) | 真结局「鸾出雾散」伏诛 / 轮回「缺页未焚」化雾逃走 |
 | [design/draft-backpack.md](design/draft-backpack.md) | 局内背包 |
 | [design/draft-monsters.md](design/draft-monsters.md) | 怪物 / 经验 / 魂初稿 |
 
