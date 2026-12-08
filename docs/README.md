@@ -36,12 +36,13 @@
 | [design/draft-systems-ui.md](design/draft-systems-ui.md) | 暂停 / 教程 / 音量 |
 | [design/draft-controls-layout.md](design/draft-controls-layout.md) | **横屏**整体 UI 布局 |
 | [design/draft-relics-codex.md](design/draft-relics-codex.md) | **圣物名称/描述（20）** + 图鉴 |
+| [design/draft-endings.md](design/draft-endings.md) | 真结局「鸾出雾散」/ 轮回「雾尚未散」 |
 | [design/draft-backpack.md](design/draft-backpack.md) | 局内背包 |
 | [design/draft-monsters.md](design/draft-monsters.md) | 怪物 / 经验 / 魂初稿 |
 
 ## 快速锁定（摘要）
 
-- MVP；大昭；覆灭谢沉渊（邪术延国祚）；皇帝不出场；主结局 only  
+- MVP；大昭；覆灭谢沉渊（邪术延国祚）；皇帝不出场；集齐圣物真结局 / 未齐轮回  
 - 可选：**郑夯** / **苏墨** / **顾无妄**  
 - 血量：**120 / 85 / 95**；斜 45°；迷雾全随机连通；权重 A  
 - 关1 无商人，关2+ 每关 1；购后刷新且更贵（+15%/次）；卖武器；无复活药；商人名随机 **雾中货郎/灰色牙行**  
@@ -49,6 +50,7 @@
 - 天赋：厚土/锋芒/吐纳/外物、全角色共享、MVP 节点初值；暂不重置  
 - 雷阵持续跳字；数值 MVP 初值；伤害类升级卡最多 3 层；武器距离/CD 初值已锁定  
 - MVP：**横屏**+摇杆（UI 暂时采纳）；**无小地图**；背包 20 满则拒收  
-- 圣物：**仅 Boss 掉**；自动装备；局内不重复；不进背包；最多装 4  
+- 圣物：仅 **1～4 关 Boss** 掉；第 5 关 Boss 不掉；自动装备；最多 4  
+- 终局：图鉴集齐 20 圣物 → 救公主；未齐 → 轮回再战（见 `draft-endings.md`）  
 - 怪物：小怪 **4 种**复用（暂时采纳）；精英=增强/旧 Boss；Boss 五关不重复  
 - 圣物全文：`docs/design/draft-relics-codex.md`  
