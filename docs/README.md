@@ -34,6 +34,10 @@
 | [design/draft-numbers.md](design/draft-numbers.md) | 技能数值初值 |
 | [design/draft-hero-stats.md](design/draft-hero-stats.md) | 初始血量等 |
 | [design/draft-systems-ui.md](design/draft-systems-ui.md) | 暂停 / 教程 / 音量 |
+| [design/draft-controls-layout.md](design/draft-controls-layout.md) | 竖屏+摇杆布局建议（待选） |
+| [design/draft-backpack.md](design/draft-backpack.md) | 局内背包 |
+| [design/draft-monsters.md](design/draft-monsters.md) | 怪物 / 经验 / 魂初稿 |
+| [design/draft-relics-codex.md](design/draft-relics-codex.md) | 圣物双线 + 图鉴 |
 
 ## 快速锁定（摘要）
 
@@ -44,4 +48,5 @@
 - 武器：选角 **随机发 1 把凡品**（无徒手）；最多装备 5、环绕飞击、独立 CD；拖拽合成 **凡→良→奇**  
 - 天赋：厚土/锋芒/吐纳/外物、全角色共享、MVP 节点初值；暂不重置  
 - 雷阵持续跳字；数值 MVP 初值；伤害类升级卡最多 3 层；武器距离/CD 初值已锁定  
-- MVP 含暂停/教程/音量；徒手已取消（BL-002 作废）  
+- MVP 含暂停/教程/音量、背包、圣物（最多 4）、三图鉴；徒手已取消  
+- 竖屏+摇杆布局方案 **待选**（见 controls 文档）  

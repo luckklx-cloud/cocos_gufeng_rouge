@@ -4,9 +4,11 @@
 
 ## 首版范围 · MVP【已确认】
 
-**做：** 三角色选一；半自动；5 关迷雾地牢；武器；局内金币；升级三选一；商人（关2+）；精英/Boss 掉魂+金；局外四向天赋；通关道具图鉴；失败保留魂；**暂停 / 教程 / 音量**（见 [draft-systems-ui.md](draft-systems-ui.md)）。
+**做：** 三角色选一；半自动；5 关迷雾地牢；武器+背包；圣物（最多装 4）；升级三选一；商人（关2+）；精英/Boss 掉魂+金；局外四向天赋；图鉴（怪/武器/圣物）；失败/放弃保留魂；暂停/教程/音量。
 
-**不做：** 事件房→[backlog.md](backlog.md)；天赋重置；复活药；皇帝线；多结局。
+**不做：** 事件房→[backlog.md](backlog.md)；天赋重置；复活药；皇帝线；多结局；徒手。
+
+**竖屏+摇杆：** 倾向已定，具体布局方案待选 → [draft-controls-layout.md](draft-controls-layout.md)。
 
 ## 一局流程【已确认】
 
@@ -36,11 +38,16 @@
 
 | 系统 | 文档 |
 | --- | --- |
-| 升级三选一（专精 40%；凡良奇；经验仅击杀） | [draft-upgrade-cards.md](draft-upgrade-cards.md) |
-| 刷新价 / 商人购后刷新加价 | [draft-economy.md](draft-economy.md) |
-| 四向天赋（中心扩散；不重置） | [draft-talent-tree.md](draft-talent-tree.md) |
-| 数值初值 | [draft-numbers.md](draft-numbers.md) / [draft-hero-stats.md](draft-hero-stats.md) |
+| 升级三选一（专精 40%；伤害卡最多 3 层后不进池） | [draft-upgrade-cards.md](draft-upgrade-cards.md) |
+| 背包 | [draft-backpack.md](draft-backpack.md) |
+| 怪物 / 经验 / 魂 | [draft-monsters.md](draft-monsters.md) |
+| 圣物 + 图鉴 | [draft-relics-codex.md](draft-relics-codex.md) |
+| 竖屏布局建议 | [draft-controls-layout.md](draft-controls-layout.md) |
+| 刷新价 / 商人 | [draft-economy.md](draft-economy.md) |
+| 四向天赋 | [draft-talent-tree.md](draft-talent-tree.md) |
+| 数值 / 血量 | [draft-numbers.md](draft-numbers.md) / [draft-hero-stats.md](draft-hero-stats.md) |
+| 暂停教程音量 | [draft-systems-ui.md](draft-systems-ui.md) |
 
 ## 通关与失败【已确认】
 
-血量 0 → 失败（魂保留）；暂停里 **放弃本局** 亦 **魂保留**【已确认】；Boss → 通关道具进图鉴；第 5 关 → 主结局胜利。
+血量 0 → 失败（魂保留）；放弃本局亦魂保留；Boss/精英等可掉圣物进图鉴；第 5 关 → 主结局胜利。
