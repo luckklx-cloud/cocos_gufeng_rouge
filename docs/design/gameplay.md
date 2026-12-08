@@ -6,7 +6,7 @@
 
 **做：** 选角；5 关；武器+背包；圣物（1～4 关 Boss）；图鉴集齐真结局 / 未齐轮回；天赋；商人；暂停/教程/音量。
 
-**不做：** 事件房；小地图；第 5 关掉圣物；徒手；皇帝线。
+**不做：** 事件房；小地图；局内教程（代办）；第 5 关掉圣物；徒手；皇帝线；联网。
 
 **横屏 UI：** [draft-controls-layout.md](draft-controls-layout.md)。终局：[draft-endings.md](draft-endings.md)。
 
