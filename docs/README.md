@@ -33,6 +33,7 @@
 | [design/draft-talent-tree.md](design/draft-talent-tree.md) | 四向天赋树 |
 | [design/draft-numbers.md](design/draft-numbers.md) | 技能数值初值 |
 | [design/draft-hero-stats.md](design/draft-hero-stats.md) | 初始血量等 |
+| [design/draft-systems-ui.md](design/draft-systems-ui.md) | 暂停 / 教程 / 音量 |
 
 ## 快速锁定（摘要）
 
@@ -42,4 +43,5 @@
 - 关1 无商人，关2+ 每关 1；购后刷新且更贵（+15%/次）；卖武器；无复活药；商人名随机 **雾中货郎/灰色牙行**  
 - 武器：最多装备 5（可相同）、环绕飞击、独立 CD、命中计续气；拖拽同 ID 同品质合成；品质 **凡→良→奇**  
 - 天赋：厚土/锋芒/吐纳/外物、全角色共享、MVP 节点初值；暂不重置  
-- 雷阵持续跳字；数值 MVP 初值；顾无妄徒手形态 → 代办 BL-002  
+- 雷阵持续跳字；数值 MVP 初值；伤害类升级卡最多 3 层；武器距离/CD 初值已锁定  
+- MVP 含暂停/教程/音量；顾无妄徒手形态 → 代办 BL-002  
