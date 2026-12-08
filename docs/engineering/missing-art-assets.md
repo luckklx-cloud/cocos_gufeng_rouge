@@ -17,8 +17,6 @@
 | `arts/ui/skill_attack_128.png` / `skill_defend_128.png` | 技能钮 |
 | `arts/textures/room_floor.jpg` | 房间地面 |
 
-参考整屏示意（可不进包体逻辑）：`arts/ui/hud_bar_ref.jpg`、`joystick_full.jpg`。
-
 ## 仍缺 / 建议精修
 
 | 资源 | 说明 |
