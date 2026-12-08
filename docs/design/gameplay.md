@@ -8,7 +8,7 @@
 
 **不做：** 事件房→[backlog.md](backlog.md)；天赋重置；复活药；皇帝线；多结局；徒手。
 
-**竖屏+摇杆：** 倾向已定，具体布局方案待选 → [draft-controls-layout.md](draft-controls-layout.md)。
+**横屏+摇杆（MVP）：** 整体 UI 见 [draft-controls-layout.md](draft-controls-layout.md)。
 
 ## 一局流程【已确认】
 
