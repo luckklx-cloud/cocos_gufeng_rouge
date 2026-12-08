@@ -1,6 +1,7 @@
 # 设计文档索引
 
-「大昭 · 寻主」古风玄幻肉鸽（微信小程序方向）。工程说明见根目录 `AGENTS.md`。
+「大昭 · 寻主」古风玄幻肉鸽（微信小程序方向）。  
+工程约定见 [engineering/README.md](engineering/README.md)；总说明见根目录 `AGENTS.md`。
 
 ## 标记
 
