@@ -29,7 +29,7 @@
 
 ## 武器【已确认框架】
 
-见 [draft-weapons.md](draft-weapons.md)：9 选至多 5 类型；白蓝紫合成；等级最高 3。
+见 [draft-weapons.md](draft-weapons.md)：最多装备 5 把环绕飞击；各武器独立 CD；2 合 1（白→蓝→紫）。
 
 ## 成长与经济【已确认框架】
 
