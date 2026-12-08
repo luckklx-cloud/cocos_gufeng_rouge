@@ -1,0 +1,70 @@
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Windows
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+
+# Editors / IDEs
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# Logs & temp
+*.log
+*.tmp
+*.temp
+.temp/
+tmp/
+
+# Node (if any tooling)
+node_modules/
+npm-debug.log*
+yarn-error.log*
+package-lock.json.bak
+
+# Cocos Creator / engine build & cache (keep source & assets)
+library/
+temp/
+local/
+build/
+build-templates/native/proj/
+native/engine/*/build/
+native/engine/*/proj/
+settings/v2/packages/engine.json.bak
+
+# Native / compiled
+*.o
+*.obj
+*.exe
+*.dll
+*.so
+*.dylib
+*.a
+*.lib
+*.pdb
+*.ilk
+
+# Archives / large binaries often regenerated
+*.apk
+*.ipa
+*.aab
+
+# Secrets / env (never commit)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+!*.public.key
+
+# Python (occasional scripts)
+__pycache__/
+*.py[cod]
+.venv/
+venv/
