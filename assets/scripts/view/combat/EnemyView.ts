@@ -91,7 +91,15 @@ export class EnemyView extends Component {
         if (this._hp <= 0) {
             this._hp = 0;
             this._alive = false;
+            // 立刻隐藏并从父节点摘掉，避免尸体留在地上
+            this.node.active = false;
+            const gold = this.goldReward;
+            const exp = this.expReward;
+            // 回调前缓存奖励（destroy 后仍可用缓存值由外部已读属性）
+            this.goldReward = gold;
+            this.expReward = exp;
             this._onDead?.(this);
+            this.node.removeFromParent();
             this.node.destroy();
             return true;
         }

@@ -48,12 +48,12 @@ export class WeaponCdSlotView extends Component {
 
     /** 若未在编辑器装配，则自建一套简易槽位 UI */
     public ensureBuilt(spriteSrc: Sprite | null): void {
-        if (this.frame && this.icon && this.cdMask && this.nameLabel) {
+        if (this.frame && this.icon && this.cdMask) {
             this.setupCdMaskType();
             return;
         }
         const rootUi = this.getComponent(UITransform) ?? this.addComponent(UITransform);
-        rootUi.setContentSize(64, 78);
+        rootUi.setContentSize(56, 56);
 
         const mkSprite = (name: string, w: number, h: number, color: Color, parent: Node) => {
             const n = new Node(name);
@@ -74,17 +74,6 @@ export class WeaponCdSlotView extends Component {
         this.cdMask = mkSprite('CdMask', 54, 54, new Color(20, 20, 20, 170), this.node);
         this.setupCdMaskType();
 
-        const nameN = new Node('Name');
-        nameN.layer = this.node.layer;
-        nameN.addComponent(UITransform).setContentSize(100, 24);
-        const lab = nameN.addComponent(Label);
-        lab.fontSize = 14;
-        lab.lineHeight = 22;
-        lab.color = Color.WHITE;
-        lab.string = '';
-        nameN.setPosition(0, -40, 0);
-        this.node.addChild(nameN);
-        this.nameLabel = lab;
 
         const cdN = new Node('CdText');
         cdN.layer = this.node.layer;
@@ -111,8 +100,9 @@ export class WeaponCdSlotView extends Component {
     private refreshStatic(): void {
         const atk = this.weaponAttack;
         if (!atk) return;
+        // 不展示武器名称
         if (this.nameLabel) {
-            this.nameLabel.string = atk.shortName;
+            this.nameLabel.node.active = false;
         }
         if (this.icon) {
             this.icon.color = atk.weaponColor;
@@ -156,7 +146,7 @@ export class WeaponCdSlotView extends Component {
             view = node.addComponent(WeaponCdSlotView);
         }
         const ui = node.getComponent(UITransform) ?? node.addComponent(UITransform);
-        ui.setContentSize(64, 78);
+        ui.setContentSize(56, 56);
         // 底部居中：相对 Canvas 中心
         node.setPosition(0, -300, 0);
         view.bindWeapon(atk, spriteSrc);
