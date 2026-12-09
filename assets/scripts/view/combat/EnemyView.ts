@@ -1,4 +1,4 @@
-import { _decorator, Color, Component, Label, Sprite } from 'cc';
+import { _decorator, Color, Component, Graphics, Label } from 'cc';
 
 const { ccclass, property } = _decorator;
 
@@ -25,6 +25,7 @@ export class EnemyView extends Component {
     private _hp = 30;
     private _alive = true;
     private _onDead: ((self: EnemyView) => void) | null = null;
+    private _baseColor = new Color(200, 70, 70, 255);
 
     get hp(): number {
         return this._hp;
@@ -49,6 +50,10 @@ export class EnemyView extends Component {
         this.moveSpeed = opts.moveSpeed;
         this._alive = true;
         this._onDead = opts.onDead ?? null;
+        const g = this.getComponent(Graphics);
+        if (g) {
+            this._baseColor.set(g.fillColor);
+        }
         if (this.nameLabel) {
             this.nameLabel.string = opts.displayName;
         }
@@ -64,13 +69,22 @@ export class EnemyView extends Component {
     public takeDamage(amount: number): boolean {
         if (!this._alive) return true;
         this._hp -= amount;
-        const sp = this.getComponent(Sprite);
-        if (sp) {
-            sp.color = new Color(255, 120, 120, 255);
+        const g = this.getComponent(Graphics);
+        if (g) {
+            g.clear();
+            g.fillColor = new Color(255, 160, 160, 255);
+            g.rect(-28, -28, 56, 56);
+            g.fill();
             this.scheduleOnce(() => {
-                if (sp.isValid && this._alive) {
-                    sp.color = Color.WHITE;
-                }
+                if (!g.isValid || !this._alive) return;
+                g.clear();
+                g.fillColor = this._baseColor;
+                g.rect(-28, -28, 56, 56);
+                g.fill();
+                g.strokeColor = new Color(20, 20, 20, 220);
+                g.lineWidth = 2;
+                g.rect(-28, -28, 56, 56);
+                g.stroke();
             }, 0.08);
         }
         if (this._hp <= 0) {

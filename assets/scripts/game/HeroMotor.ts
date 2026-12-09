@@ -27,8 +27,14 @@ export class HeroMotor extends Component {
 
     update(dt: number): void {
         const joy = this.joystick;
-        const target = this.target ?? this.node;
-        if (!joy) {
+        // 只允许移动显式绑定的英雄节点；禁止回退到挂载节点（避免误绑到 Room/GameLayer）
+        const target = this.target;
+        if (!joy || !target?.isValid) {
+            return;
+        }
+        // 安全闸：名字不是 Hero 时拒绝移动（防编辑器误拖引用）
+        if (target.name !== 'Hero') {
+            console.warn('[HeroMotor] 拒绝移动非英雄节点:', target.name);
             return;
         }
         const dx = joy.direction.x;
