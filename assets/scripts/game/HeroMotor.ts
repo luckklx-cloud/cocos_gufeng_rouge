@@ -48,8 +48,9 @@ export class HeroMotor extends Component {
         if (!bounds) {
             return;
         }
-        const halfW = bounds.width * 0.5 - 40;
-        const halfH = bounds.height * 0.5 - 40;
+        // 留边略小，确保能走到门口触发换房
+        const halfW = bounds.width * 0.5 - 20;
+        const halfH = bounds.height * 0.5 - 30;
         // bounds 节点本地中心为 (0,0) 时
         if (pos.x > halfW) pos.x = halfW;
         if (pos.x < -halfW) pos.x = -halfW;

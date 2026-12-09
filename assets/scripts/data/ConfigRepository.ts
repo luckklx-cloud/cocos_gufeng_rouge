@@ -1,5 +1,11 @@
 import { resources, JsonAsset } from 'cc';
-import type { GameConstConfig, HeroConfig, HeroesFile } from './ConfigTypes';
+import type {
+    GameConstConfig,
+    HeroConfig,
+    HeroesFile,
+    MonsterConfig,
+    MonstersFile,
+} from './ConfigTypes';
 
 /**
  * 配置仓库：统一从 resources 加载 JSON，供逻辑/表现读取。
@@ -7,10 +13,13 @@ import type { GameConstConfig, HeroConfig, HeroesFile } from './ConfigTypes';
  */
 export class ConfigRepository {
     private static _heroes: Map<string, HeroConfig> = new Map();
+    private static _monsters: Map<string, MonsterConfig> = new Map();
+    private static _monsterList: MonsterConfig[] = [];
+    private static _stageCoeffs: number[] = [1];
+    private static _spawnRange = { min: 3, max: 5 };
     private static _gameConst: GameConstConfig | null = null;
     private static _loaded = false;
 
-    /** 是否已完成预加载 */
     static get isLoaded(): boolean {
         return this._loaded;
     }
@@ -20,7 +29,7 @@ export class ConfigRepository {
      * 建议在启动场景调用，完成后再进主界面。
      */
     static preload(onComplete: (ok: boolean) => void): void {
-        let pending = 2;
+        let pending = 3;
         let okAll = true;
 
         const done = (ok: boolean) => {
@@ -57,9 +66,25 @@ export class ConfigRepository {
             this._gameConst = asset.json as GameConstConfig;
             done(true);
         });
+
+        resources.load('configs/monsters', JsonAsset, (err, asset) => {
+            if (err || !asset) {
+                console.error('[ConfigRepository] 加载 monsters 失败', err);
+                done(false);
+                return;
+            }
+            const data = asset.json as MonstersFile;
+            this._monsters.clear();
+            this._monsterList = data.normals.slice();
+            for (const m of data.normals) {
+                this._monsters.set(m.id, m);
+            }
+            this._stageCoeffs = data.stageCoeffs?.length ? data.stageCoeffs : [1];
+            this._spawnRange = data.spawnPerCombatRoom ?? { min: 3, max: 5 };
+            done(true);
+        });
     }
 
-    /** 按 id 取英雄配置 */
     static getHero(heroId: string): HeroConfig {
         const h = this._heroes.get(heroId);
         if (!h) {
@@ -68,16 +93,36 @@ export class ConfigRepository {
         return h;
     }
 
-    /** 全部英雄（选角界面用） */
     static getAllHeroes(): HeroConfig[] {
         return Array.from(this._heroes.values());
     }
 
-    /** 全局常量 */
     static getGameConst(): GameConstConfig {
         if (!this._gameConst) {
             throw new Error('[ConfigRepository] game_const 尚未加载');
         }
         return this._gameConst;
+    }
+
+    static getMonster(id: string): MonsterConfig {
+        const m = this._monsters.get(id);
+        if (!m) {
+            throw new Error(`[ConfigRepository] 未知怪物 id: ${id}`);
+        }
+        return m;
+    }
+
+    static getAllNormalMonsters(): MonsterConfig[] {
+        return this._monsterList.slice();
+    }
+
+    /** 关卡系数（stage 从 1 起） */
+    static getStageCoeff(stage: number): number {
+        const idx = Math.max(0, Math.min(this._stageCoeffs.length - 1, stage - 1));
+        return this._stageCoeffs[idx] ?? 1;
+    }
+
+    static getSpawnRange(): { min: number; max: number } {
+        return { ...this._spawnRange };
     }
 }

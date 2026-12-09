@@ -8,8 +8,9 @@
 | 场景 | 状态 | 说明 |
 | --- | --- | --- |
 | `assets/scenes/Boot.scene` | ✅ | 挂 `BootLoader`，加载配置后进 `MainMenu` |
-| `assets/scenes/MainMenu.scene` | ✅ | 标题 / 开始本局 / 三角色选择 |
-| `assets/scenes/Run.scene` | ✅ | 房间占位 + HUD + 摇杆 + 技能 + 圣物槽 + 英雄占位 |
+| `assets/scenes/MainMenu.scene` | ✅ | 标题 / 开始游戏 / 天赋图鉴设置（不含选角） |
+| `assets/scenes/HeroSelect.scene` | ✅ | 三角色选择 → 开始本局进 Run |
+| `assets/scenes/Run.scene` | ✅ | 刷怪 / 开门换房 / 右上齿轮菜单（退出·图鉴·设置） |
 
 启动场景 UUID 已写入 `settings/.../project.json` → Boot。若编辑器未生效：菜单 **项目 → 项目设置 → 通用 → 默认场景** 选 Boot。
 

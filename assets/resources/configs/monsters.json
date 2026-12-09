@@ -1,0 +1,10 @@
+{
+  "stageCoeffs": [1.0, 1.15, 1.35, 1.55, 1.8],
+  "normals": [
+    { "id": "N1", "displayName": "乱兵", "baseHp": 30, "baseAtk": 6, "baseExp": 6, "moveSpeed": 90, "behavior": "melee" },
+    { "id": "N2", "displayName": "伏弩手", "baseHp": 24, "baseAtk": 5, "baseExp": 7, "moveSpeed": 60, "behavior": "ranged" },
+    { "id": "N3", "displayName": "符犬", "baseHp": 36, "baseAtk": 8, "baseExp": 7, "moveSpeed": 120, "behavior": "melee" },
+    { "id": "N4", "displayName": "香雾役", "baseHp": 28, "baseAtk": 6, "baseExp": 8, "moveSpeed": 80, "behavior": "melee" }
+  ],
+  "spawnPerCombatRoom": { "min": 3, "max": 5 }
+}

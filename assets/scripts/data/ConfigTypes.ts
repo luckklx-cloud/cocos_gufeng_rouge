@@ -35,3 +35,21 @@ export interface GameConstConfig {
     merchantStartStage: number;
     damageCardMaxStacks: number;
 }
+
+/** 小怪配置 */
+export interface MonsterConfig {
+    id: string;
+    displayName: string;
+    baseHp: number;
+    baseAtk: number;
+    baseExp: number;
+    moveSpeed: number;
+    behavior: string;
+}
+
+/** monsters.json 根结构 */
+export interface MonstersFile {
+    stageCoeffs: number[];
+    normals: MonsterConfig[];
+    spawnPerCombatRoom: { min: number; max: number };
+}
