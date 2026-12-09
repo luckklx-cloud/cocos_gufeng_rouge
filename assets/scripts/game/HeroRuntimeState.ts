@@ -34,6 +34,16 @@ export class HeroRuntimeState {
         this.qi = QiLogic.addQi(this.qi, d, this.config.qiMax);
     }
 
+    /** 受到伤害；死亡返回 true */
+    takeDamage(amount: number): boolean {
+        if (amount <= 0 || this.hp <= 0) {
+            return this.hp <= 0;
+        }
+        this.hp = Math.max(0, this.hp - amount);
+        this.onHurt();
+        return this.hp <= 0;
+    }
+
     /** 释放攻击技能后清空续气 */
     consumeQiForAttackSkill(): boolean {
         if (!QiLogic.canCastAttackSkill(this.qi, this.config.qiMax)) {

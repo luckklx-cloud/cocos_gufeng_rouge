@@ -5,7 +5,6 @@ const { ccclass, property } = _decorator;
 
 /**
  * HUD 表现组件：只负责显示，不计算伤害/续气。
- * 请挂到 HUD 预制体上，在编辑器绑定 Label / ProgressBar。
  */
 @ccclass('HudView')
 export class HudView extends Component {
@@ -19,7 +18,6 @@ export class HudView extends Component {
     qiBar: ProgressBar | null = null;
 
     onEnable(): void {
-        // 监听逻辑层事件；具体派发器后续接入导演类
         this.node.on(GameEvents.HERO_HP_CHANGED, this.onHpChanged, this);
         this.node.on(GameEvents.HERO_QI_CHANGED, this.onQiChanged, this);
     }
@@ -29,7 +27,15 @@ export class HudView extends Component {
         this.node.off(GameEvents.HERO_QI_CHANGED, this.onQiChanged, this);
     }
 
-    /** 刷新生命显示 */
+    /** 供导演直接刷新（事件未通时兜底） */
+    public applyHp(current: number, max: number): void {
+        this.onHpChanged({ current, max });
+    }
+
+    public applyQi(current: number, max: number): void {
+        this.onQiChanged({ current, max });
+    }
+
     private onHpChanged(payload: { current: number; max: number }): void {
         if (this.hpLabel) {
             this.hpLabel.string = `${payload.current}/${payload.max}`;
@@ -39,7 +45,6 @@ export class HudView extends Component {
         }
     }
 
-    /** 刷新续气条 */
     private onQiChanged(payload: { current: number; max: number }): void {
         if (this.qiBar && payload.max > 0) {
             this.qiBar.progress = payload.current / payload.max;

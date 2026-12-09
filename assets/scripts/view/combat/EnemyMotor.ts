@@ -4,8 +4,7 @@ import { EnemyView } from './EnemyView';
 const { ccclass, property } = _decorator;
 
 /**
- * 敌人简易 AI：朝英雄靠近（近战占位）。
- * 用世界坐标算方向，再写回本地坐标，避免英雄与敌人父节点不同导致“乱飞像地图在动”。
+ * 敌人简易 AI：朝英雄靠近；贴近时触发接触伤害回调。
  */
 @ccclass('EnemyMotor')
 export class EnemyMotor extends Component {
@@ -15,6 +14,17 @@ export class EnemyMotor extends Component {
     @property(EnemyView)
     enemyView: EnemyView | null = null;
 
+    /** 接触半径（世界像素） */
+    @property
+    contactRadius = 52;
+
+    @property
+    contactInterval = 0.55;
+
+    /** 由导演注入：对英雄造成伤害 */
+    onContactHero: ((damage: number) => void) | null = null;
+
+    private _contactCd = 0;
     private readonly _world = new Vec3();
     private readonly _targetWorld = new Vec3();
     private readonly _local = new Vec3();
@@ -34,6 +44,13 @@ export class EnemyMotor extends Component {
         const dx = this._targetWorld.x - this._world.x;
         const dy = this._targetWorld.y - this._world.y;
         const len = Math.sqrt(dx * dx + dy * dy);
+
+        this._contactCd = Math.max(0, this._contactCd - dt);
+        if (len <= this.contactRadius && this._contactCd <= 0 && this.onContactHero) {
+            this.onContactHero(view.atk);
+            this._contactCd = this.contactInterval;
+        }
+
         if (len < 8) {
             return;
         }

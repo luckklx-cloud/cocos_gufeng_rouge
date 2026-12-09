@@ -17,19 +17,20 @@ import {
 import { ConfigRepository } from '../data/ConfigRepository';
 import { GameEvents } from '../core/GameEvents';
 import { HeroMotor } from './HeroMotor';
-import { RunSession } from './RunSession';
-import { CombatTouchAttack } from './CombatTouchAttack';
+import { DoorDir, RunSession } from './RunSession';
+import { HeroRuntimeState } from './HeroRuntimeState';
+import { WeaponOrbitAttack } from './WeaponOrbitAttack';
 import { VirtualJoystickView } from '../view/ui/VirtualJoystickView';
 import { SkillButtonsView } from '../view/ui/SkillButtonsView';
 import { GearMenuView } from '../view/ui/GearMenuView';
+import { HudView } from '../view/ui/HudView';
 import { HeroView } from '../view/combat/HeroView';
 import { EnemyView } from '../view/combat/EnemyView';
 import { EnemyMotor } from '../view/combat/EnemyMotor';
-import type { MonsterConfig } from '../data/ConfigTypes';
+import type { HeroConfig, MonsterConfig } from '../data/ConfigTypes';
 
 const { ccclass, property } = _decorator;
 
-/** 配置未就绪时的占位怪，保证局内一定能刷出可见敌人 */
 const FALLBACK_MONSTERS: MonsterConfig[] = [
     { id: 'N1', displayName: '乱兵', baseHp: 30, baseAtk: 6, baseExp: 6, moveSpeed: 90, behavior: 'melee' },
     { id: 'N2', displayName: '伏弩手', baseHp: 24, baseAtk: 5, baseExp: 7, moveSpeed: 60, behavior: 'ranged' },
@@ -44,8 +45,33 @@ const ENEMY_COLORS = [
     new Color(140, 80, 170, 255),
 ];
 
+const ALL_DIRS: DoorDir[] = ['left', 'right', 'up', 'down'];
+
+/** 门在 Room 本地坐标；上下略小于半高，保证夹在房间内 */
+const DOOR_LOCAL: Record<DoorDir, { x: number; y: number }> = {
+    left: { x: -520, y: 0 },
+    right: { x: 520, y: 0 },
+    up: { x: 0, y: 220 },
+    down: { x: 0, y: -220 },
+};
+
+/** 出生点相对门口向内偏移 */
+const SPAWN_INSET = 90;
+
+const FALLBACK_HERO: HeroConfig = {
+    id: 'zheng_hang',
+    displayName: '郑夯',
+    maxHp: 120,
+    moveSpeed: 100,
+    qiMax: 100,
+    qiOnHit: 8,
+    qiOnKill: 12,
+    qiOnHurt: 10,
+    weaponPoolId: 'pool_zheng_hang',
+};
+
 /**
- * 局内导演：选角应用、刷怪、清房开门、齿轮菜单、技能绑定。
+ * 局内导演：选角、投掷武器、刷怪、四向门换房、受击扣血接 HUD。
  */
 @ccclass('RunDirector')
 export class RunDirector extends Component {
@@ -60,6 +86,12 @@ export class RunDirector extends Component {
 
     @property(Node)
     doorRight: Node | null = null;
+
+    @property(Node)
+    doorUp: Node | null = null;
+
+    @property(Node)
+    doorDown: Node | null = null;
 
     @property(Node)
     enemyRoot: Node | null = null;
@@ -78,6 +110,9 @@ export class RunDirector extends Component {
 
     @property(GearMenuView)
     gearMenu: GearMenuView | null = null;
+
+    @property(HudView)
+    hudView: HudView | null = null;
 
     @property(Label)
     stageLabel: Label | null = null;
@@ -106,20 +141,28 @@ export class RunDirector extends Component {
     private readonly _roomLockPos = new Vec3();
     private readonly _gameLayerLockPos = new Vec3();
     private _gameLayer: Node | null = null;
+    private _heroRuntime: HeroRuntimeState | null = null;
+    private _weaponAtk: WeaponOrbitAttack | null = null;
+    /** 本房激活的出口方向（清房后可进） */
+    private _activeDoors: DoorDir[] = ['left', 'right'];
+    private readonly _doorNodes: Partial<Record<DoorDir, Node>> = {};
 
     onLoad(): void {
         this.lockPlayfield();
         this.ensureEnemyRoot();
+        this.ensureFourDoors();
+        this.initHeroRuntime();
         this.bindButtons();
         this.applySelectedHero();
         this.wireMotor();
         this.wireGear();
+        this.wireWeaponAttack();
         this.refreshHud();
+        this.emitHeroBars();
         this.startRoom();
     }
 
     update(dt: number): void {
-        // 房间/地图层禁止被误移：每帧钉回初始坐标
         this.enforcePlayfieldLock();
         if (this._doorCooldown > 0) {
             this._doorCooldown = Math.max(0, this._doorCooldown - dt);
@@ -130,23 +173,17 @@ export class RunDirector extends Component {
         this.checkDoorEnter();
     }
 
-    /** 锁定 GameLayer / Room，避免全屏 Widget 或误绑目标导致“地图在动” */
     private lockPlayfield(): void {
         this._gameLayer = this.roomNode?.parent ?? null;
         if (this._gameLayer) {
             this._gameLayer.getPosition(this._gameLayerLockPos);
             const widget = this._gameLayer.getComponent(Widget);
-            if (widget) {
-                // 保留初始尺寸，关掉持续对齐，防止层级被每帧改写观感
-                widget.enabled = false;
-            }
+            if (widget) widget.enabled = false;
         }
         if (this.roomNode) {
             this.roomNode.getPosition(this._roomLockPos);
             const widget = this.roomNode.getComponent(Widget);
-            if (widget) {
-                widget.enabled = false;
-            }
+            if (widget) widget.enabled = false;
         }
     }
 
@@ -165,10 +202,90 @@ export class RunDirector extends Component {
         }
         const n = new Node('Enemies');
         n.layer = this.roomNode.layer;
-        const ui = n.addComponent(UITransform);
-        ui.setContentSize(10, 10);
+        n.addComponent(UITransform).setContentSize(10, 10);
         this.roomNode.addChild(n);
         this.enemyRoot = n;
+    }
+
+    /** 场景原先只有左右门——补齐上下，并统一登记 */
+    private ensureFourDoors(): void {
+        if (!this.roomNode) {
+            return;
+        }
+        this._doorNodes.left = this.doorLeft ?? this.roomNode.getChildByName('DoorLeft');
+        this._doorNodes.right = this.doorRight ?? this.roomNode.getChildByName('DoorRight');
+        this._doorNodes.up = this.doorUp ?? this.roomNode.getChildByName('DoorUp');
+        this._doorNodes.down = this.doorDown ?? this.roomNode.getChildByName('DoorDown');
+
+        if (!this._doorNodes.up) {
+            this._doorNodes.up = this.createDoorNode('DoorUp', 'up');
+        }
+        if (!this._doorNodes.down) {
+            this._doorNodes.down = this.createDoorNode('DoorDown', 'down');
+        }
+
+        this.doorLeft = this._doorNodes.left ?? null;
+        this.doorRight = this._doorNodes.right ?? null;
+        this.doorUp = this._doorNodes.up ?? null;
+        this.doorDown = this._doorNodes.down ?? null;
+
+        for (const dir of ALL_DIRS) {
+            const n = this._doorNodes[dir];
+            if (!n) continue;
+            const pos = DOOR_LOCAL[dir];
+            n.setPosition(pos.x, pos.y, 0);
+            n.active = true;
+        }
+    }
+
+    private createDoorNode(name: string, dir: DoorDir): Node {
+        const template = this._doorNodes.left ?? this._doorNodes.right;
+        const n = new Node(name);
+        n.layer = this.roomNode!.layer;
+        const ui = n.addComponent(UITransform);
+        ui.setContentSize(48, 96);
+        const sp = n.addComponent(Sprite);
+        const tplSp = template?.getComponent(Sprite);
+        if (tplSp?.spriteFrame) {
+            sp.spriteFrame = tplSp.spriteFrame;
+            sp.sizeMode = Sprite.SizeMode.CUSTOM;
+        }
+        sp.color = new Color(120, 95, 70, 180);
+        if (dir === 'up' || dir === 'down') {
+            ui.setContentSize(96, 48);
+            n.setRotationFromEuler(0, 0, 90);
+        }
+        this.roomNode!.addChild(n);
+        return n;
+    }
+
+    private initHeroRuntime(): void {
+        const id = RunSession.selectedHeroId;
+        let cfg: HeroConfig = { ...FALLBACK_HERO, id };
+        if (ConfigRepository.isLoaded) {
+            try {
+                cfg = ConfigRepository.getHero(id);
+            } catch {
+                /* keep fallback */
+            }
+        } else {
+            const names: Record<string, string> = {
+                zheng_hang: '郑夯',
+                su_mo: '苏墨',
+                gu_wu_wang: '顾无妄',
+            };
+            const hps: Record<string, number> = { zheng_hang: 120, su_mo: 85, gu_wu_wang: 95 };
+            cfg = {
+                ...FALLBACK_HERO,
+                id,
+                displayName: names[id] ?? id,
+                maxHp: hps[id] ?? 120,
+            };
+        }
+        this._heroRuntime = new HeroRuntimeState(cfg);
+        if (!this.hudView) {
+            this.hudView = this.node.getComponentInChildren(HudView);
+        }
     }
 
     private bindButtons(): void {
@@ -178,30 +295,34 @@ export class RunDirector extends Component {
             this.skillButtons.node.on(GameEvents.SKILL_ATTACK_REQUEST, this.onAttackSkill, this);
             this.skillButtons.node.on(GameEvents.SKILL_DEFEND_REQUEST, this.onDefendSkill, this);
         }
-        let atk = this.getComponent(CombatTouchAttack);
+    }
+
+    private wireWeaponAttack(): void {
+        // 禁用旧近战触碰组件（若场景/历史代码加过）
+        const legacy = this.getComponent(CombatTouchAttack);
+        if (legacy) {
+            legacy.enabled = false;
+        }
+        let atk = this.getComponent(WeaponOrbitAttack);
         if (!atk) {
-            atk = this.addComponent(CombatTouchAttack);
+            atk = this.addComponent(WeaponOrbitAttack);
         }
         atk.heroNode = this.heroNode;
         atk.enemyRoot = this.enemyRoot;
+        atk.configure(RunSession.selectedHeroId, () => {
+            this._heroRuntime?.onWeaponHit();
+            this.emitHeroBars();
+        });
+        this._weaponAtk = atk;
     }
 
     private wireMotor(): void {
-        if (!this.heroMotor) {
-            return;
-        }
-        if (this.joystick) {
-            this.heroMotor.joystick = this.joystick;
-        }
-        // 强制只移动英雄，绝不能绑到 Room / GameLayer
-        if (this.heroNode) {
-            this.heroMotor.target = this.heroNode;
-        }
+        if (!this.heroMotor) return;
+        if (this.joystick) this.heroMotor.joystick = this.joystick;
+        if (this.heroNode) this.heroMotor.target = this.heroNode;
         if (this.roomNode) {
             const ui = this.roomNode.getComponent(UITransform);
-            if (ui) {
-                this.heroMotor.moveBounds = ui;
-            }
+            if (ui) this.heroMotor.moveBounds = ui;
         }
     }
 
@@ -214,29 +335,9 @@ export class RunDirector extends Component {
 
     private applySelectedHero(): void {
         const heroId = RunSession.selectedHeroId;
-        let name = heroId;
-        let speed = 280;
-        if (ConfigRepository.isLoaded) {
-            try {
-                const cfg = ConfigRepository.getHero(heroId);
-                name = cfg.displayName;
-                speed = 180 + cfg.moveSpeed;
-            } catch {
-                name =
-                    ({ zheng_hang: '郑夯', su_mo: '苏墨', gu_wu_wang: '顾无妄' } as Record<
-                        string,
-                        string
-                    >)[heroId] ?? heroId;
-            }
-        } else {
-            name =
-                ({ zheng_hang: '郑夯', su_mo: '苏墨', gu_wu_wang: '顾无妄' } as Record<string, string>)[
-                    heroId
-                ] ?? heroId;
-        }
-        if (this.heroMotor) {
-            this.heroMotor.moveSpeed = speed;
-        }
+        const name = this._heroRuntime?.config.displayName ?? heroId;
+        const speed = 180 + (this._heroRuntime?.config.moveSpeed ?? 100);
+        if (this.heroMotor) this.heroMotor.moveSpeed = speed;
         const heroView = this.heroNode?.getComponent(HeroView);
         if (heroView) {
             heroView.heroId = heroId;
@@ -248,13 +349,9 @@ export class RunDirector extends Component {
         this.applyHeroSprite(heroId);
     }
 
-    /** 按选角从 resources/heroes 换皮（场景默认是郑夯图） */
     private applyHeroSprite(heroId: string): void {
-        if (!this.heroNode) {
-            return;
-        }
-        const path = `heroes/${heroId}/spriteFrame`;
-        resources.load(path, SpriteFrame, (err, sf) => {
+        if (!this.heroNode) return;
+        resources.load(`heroes/${heroId}/spriteFrame`, SpriteFrame, (err, sf) => {
             if (err || !sf || !this.heroNode?.isValid) {
                 console.warn('[RunDirector] 英雄贴图加载失败', heroId, err);
                 return;
@@ -265,15 +362,10 @@ export class RunDirector extends Component {
                 return;
             }
             const sp = this.heroNode.getComponent(Sprite);
-            if (!sp) {
-                return;
-            }
+            if (!sp) return;
             sp.spriteFrame = sf;
             sp.sizeMode = Sprite.SizeMode.CUSTOM;
-            const ui = this.heroNode.getComponent(UITransform);
-            if (ui) {
-                ui.setContentSize(96, 128);
-            }
+            this.heroNode.getComponent(UITransform)?.setContentSize(96, 128);
         });
     }
 
@@ -281,48 +373,101 @@ export class RunDirector extends Component {
         if (this.stageLabel) {
             this.stageLabel.string = `第${RunSession.stage}关 · ${RunSession.roomIndex}/${RunSession.roomTotal}`;
         }
-        if (this.goldLabel) {
-            this.goldLabel.string = `金 ${RunSession.gold}`;
+        if (this.goldLabel) this.goldLabel.string = `金 ${RunSession.gold}`;
+        if (this.soulLabel) this.soulLabel.string = `魂 ${RunSession.souls}`;
+    }
+
+    private emitHeroBars(): void {
+        const rt = this._heroRuntime;
+        if (!rt) return;
+        const hpPayload = { current: Math.ceil(rt.hp), max: rt.config.maxHp };
+        const qiPayload = { current: Math.ceil(rt.qi), max: rt.config.qiMax };
+        const hudNode = this.hudView?.node;
+        if (hudNode?.isValid) {
+            hudNode.emit(GameEvents.HERO_HP_CHANGED, hpPayload);
+            hudNode.emit(GameEvents.HERO_QI_CHANGED, qiPayload);
         }
-        if (this.soulLabel) {
-            this.soulLabel.string = `魂 ${RunSession.souls}`;
-        }
+        this.hudView?.applyHp(hpPayload.current, hpPayload.max);
+        this.hudView?.applyQi(qiPayload.current, qiPayload.max);
     }
 
     private setHint(text: string): void {
-        if (this.hintLabel) {
-            this.hintLabel.string = text;
+        if (this.hintLabel) this.hintLabel.string = text;
+    }
+
+    /** 每房随机 2～3 个方向的门（必含出生侧，方便理解入口） */
+    private rollActiveDoors(): void {
+        const spawn = RunSession.spawnSide;
+        const pool = ALL_DIRS.slice();
+        // 洗牌
+        for (let i = pool.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [pool[i], pool[j]] = [pool[j], pool[i]];
+        }
+        const count = 2 + Math.floor(Math.random() * 2); // 2 or 3
+        const picked = new Set<DoorDir>(pool.slice(0, count));
+        if (spawn) picked.add(spawn);
+        this._activeDoors = ALL_DIRS.filter((d) => picked.has(d));
+        if (this._activeDoors.length === 0) {
+            this._activeDoors = ['right'];
         }
     }
 
-    private setDoorVisual(open: boolean): void {
+    private applyDoorVisibility(open: boolean): void {
         this._doorsOpen = open;
-        for (const door of [this.doorLeft, this.doorRight]) {
-            if (!door) continue;
-            const sp = door.getComponent(Sprite);
+        for (const dir of ALL_DIRS) {
+            const n = this._doorNodes[dir];
+            if (!n?.isValid) continue;
+            const active = this._activeDoors.indexOf(dir) >= 0;
+            n.active = active;
+            if (!active) continue;
+            const sp = n.getComponent(Sprite);
             if (sp) {
                 sp.color = open ? new Color(120, 200, 120, 255) : new Color(120, 95, 70, 180);
             }
         }
-        this.setHint(open ? '门已开启，靠近门可进入下一间' : '击败全部敌人后开门');
+        if (open) {
+            const names = this._activeDoors
+                .map((d) => ({ left: '左', right: '右', up: '上', down: '下' }[d]))
+                .join('/');
+            this.setHint(`门已开启（${names}），靠近可进入下一间`);
+        }
     }
 
-    /** 开一间战斗房：刷怪，关门 */
+    private spawnHeroAtEntry(): void {
+        const side = RunSession.spawnSide;
+        if (!side || !this.heroNode) {
+            this.heroNode?.setPosition(0, -20, 0);
+            return;
+        }
+        const door = DOOR_LOCAL[side];
+        let x = door.x;
+        let y = door.y;
+        if (side === 'left') x += SPAWN_INSET;
+        if (side === 'right') x -= SPAWN_INSET;
+        if (side === 'up') y -= SPAWN_INSET;
+        if (side === 'down') y += SPAWN_INSET;
+        this.heroNode.setPosition(x, y, 0);
+    }
+
     public startRoom(): void {
         this._roomBusy = false;
         this.clearEnemies();
-        this.heroNode?.setPosition(0, -20, 0);
+        this.rollActiveDoors();
+        this.spawnHeroAtEntry();
         this.spawnMonsters();
-        this.setDoorVisual(this._aliveCount <= 0);
+        this.applyDoorVisibility(this._aliveCount <= 0);
         this.refreshHud();
-        // 换房后短冷却，避免出生点贴门立刻再进
-        this._doorCooldown = 0.6;
+        this.emitHeroBars();
+        this._doorCooldown = 0.7;
+        if (this._weaponAtk) {
+            this._weaponAtk.enemyRoot = this.enemyRoot;
+        }
     }
 
     private clearEnemies(): void {
         if (!this.enemyRoot) return;
-        const kids = this.enemyRoot.children.slice();
-        for (const k of kids) {
+        for (const k of this.enemyRoot.children.slice()) {
             k.destroy();
         }
         this._aliveCount = 0;
@@ -331,11 +476,21 @@ export class RunDirector extends Component {
     private getMonsterPool(): MonsterConfig[] {
         if (ConfigRepository.isLoaded) {
             const pool = ConfigRepository.getAllNormalMonsters();
-            if (pool.length > 0) {
-                return pool;
-            }
+            if (pool.length > 0) return pool;
         }
         return FALLBACK_MONSTERS;
+    }
+
+    private onHeroContactDamage(amount: number): void {
+        const rt = this._heroRuntime;
+        if (!rt || rt.hp <= 0) return;
+        const dead = rt.takeDamage(amount);
+        this.emitHeroBars();
+        if (dead) {
+            this.setHint('你已倒下…（回主界面）');
+            this._roomBusy = true;
+            this.scheduleOnce(() => director.loadScene(this.mainMenuSceneName), 1.2);
+        }
     }
 
     private spawnMonsters(): void {
@@ -350,15 +505,17 @@ export class RunDirector extends Component {
         const pool = this.getMonsterPool();
         const coeff = ConfigRepository.isLoaded ? ConfigRepository.getStageCoeff(RunSession.stage) : 1;
 
+        // 刷怪避开英雄出生点
+        const hx = this.heroNode?.position.x ?? 0;
+        const hy = this.heroNode?.position.y ?? 0;
+
         for (let i = 0; i < count; i++) {
             const cfg = pool[i % pool.length];
             const color = ENEMY_COLORS[i % ENEMY_COLORS.length];
             const node = new Node(`Enemy_${cfg.id}_${i}`);
             node.layer = this.enemyRoot.layer;
-            const ui = node.addComponent(UITransform);
-            ui.setContentSize(56, 56);
+            node.addComponent(UITransform).setContentSize(56, 56);
 
-            // 用 Graphics 画色块：不借用地板贴图（那会看起来像「地图在动」），且一定可见
             const g = node.addComponent(Graphics);
             g.fillColor = color;
             g.rect(-28, -28, 56, 56);
@@ -370,14 +527,12 @@ export class RunDirector extends Component {
 
             const nameN = new Node('Name');
             nameN.layer = node.layer;
-            const nui = nameN.addComponent(UITransform);
-            nui.setContentSize(100, 22);
+            nameN.addComponent(UITransform).setContentSize(100, 22);
             const lab = nameN.addComponent(Label);
             lab.fontSize = 18;
             lab.lineHeight = 22;
             lab.string = cfg.displayName;
             lab.color = Color.WHITE;
-            lab.overflow = Label.Overflow.NONE;
             nameN.setPosition(0, 42, 0);
             node.addChild(nameN);
 
@@ -394,9 +549,15 @@ export class RunDirector extends Component {
             const motor = node.addComponent(EnemyMotor);
             motor.target = this.heroNode;
             motor.enemyView = enemy;
+            motor.onContactHero = (dmg) => this.onHeroContactDamage(dmg);
 
-            const x = 120 + (i % 3) * 110 + Math.random() * 40;
-            const y = -60 + Math.floor(i / 3) * 90 + Math.random() * 30;
+            let x = 120 + (i % 3) * 110 + Math.random() * 40;
+            let y = -60 + Math.floor(i / 3) * 90 + Math.random() * 30;
+            // 若太靠近出生点，翻到对侧
+            if ((x - hx) * (x - hx) + (y - hy) * (y - hy) < 160 * 160) {
+                x = -x;
+                y = -y;
+            }
             node.setPosition(x, y, 0);
             this.enemyRoot.addChild(node);
             this._aliveCount += 1;
@@ -407,10 +568,12 @@ export class RunDirector extends Component {
 
     private onEnemyDead(_e: EnemyView): void {
         this._aliveCount = Math.max(0, this._aliveCount - 1);
+        this._heroRuntime?.onKill();
         RunSession.addSouls(1);
         this.refreshHud();
+        this.emitHeroBars();
         if (this._aliveCount <= 0) {
-            this.setDoorVisual(true);
+            this.applyDoorVisibility(true);
         } else {
             this.setHint(`还剩 ${this._aliveCount} 名敌人`);
         }
@@ -418,31 +581,32 @@ export class RunDirector extends Component {
 
     private checkDoorEnter(): void {
         if (!this.heroNode) return;
-        this.heroNode.getPosition(this._heroPos);
-        for (const door of [this.doorLeft, this.doorRight]) {
-            if (!door?.isValid) continue;
+        for (const dir of this._activeDoors) {
+            const door = this._doorNodes[dir];
+            if (!door?.isValid || !door.active) continue;
             door.getWorldPosition(this._doorPos);
-            const heroWorld = new Vec3();
-            this.heroNode.getWorldPosition(heroWorld);
-            const dx = heroWorld.x - this._doorPos.x;
-            const dy = heroWorld.y - this._doorPos.y;
+            this.heroNode.getWorldPosition(this._heroPos);
+            const dx = this._heroPos.x - this._doorPos.x;
+            const dy = this._heroPos.y - this._doorPos.y;
             if (dx * dx + dy * dy <= this.doorEnterDistance * this.doorEnterDistance) {
-                this.enterNextRoom();
+                this.enterNextRoom(dir);
                 break;
             }
         }
     }
 
-    private enterNextRoom(): void {
+    private enterNextRoom(exitDir: DoorDir): void {
         if (this._roomBusy) return;
         this._roomBusy = true;
+        // 从右门出 → 下一房出生在左侧
+        RunSession.spawnSide = RunSession.oppositeDoor(exitDir);
         const result = RunSession.advanceRoom();
         if (result.stage > 5) {
             this.setHint('已通关全部关卡（结局流程后续接入）');
             this.scheduleOnce(() => director.loadScene(this.mainMenuSceneName), 1.2);
             return;
         }
-        console.log('[RunDirector] 进入下一房', result);
+        console.log('[RunDirector] 进入下一房', result, 'spawnSide=', RunSession.spawnSide);
         this.startRoom();
     }
 
@@ -451,7 +615,13 @@ export class RunDirector extends Component {
     }
 
     private onAttackSkill(): void {
-        if (!this.enemyRoot || !this.heroNode) return;
+        if (!this.enemyRoot || !this.heroNode || !this._heroRuntime) return;
+        if (!this._heroRuntime.consumeQiForAttackSkill()) {
+            this.setHint('续气不足，无法释放攻击技');
+            this.emitHeroBars();
+            return;
+        }
+        this.emitHeroBars();
         this.heroNode.getWorldPosition(this._heroPos);
         let best: EnemyView | null = null;
         let bestD = Number.MAX_VALUE;
