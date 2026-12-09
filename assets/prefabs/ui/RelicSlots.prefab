@@ -111,10 +111,10 @@
     "__prefab": {
       "__id__": 31
     },
-    "_alignFlags": 6,
+    "_alignFlags": 33,
     "_target": null,
     "_left": 0,
-    "_right": 20,
+    "_right": 16,
     "_top": 90,
     "_bottom": 0,
     "_horizontalCenter": 0,
@@ -125,8 +125,8 @@
     "_isAbsBottom": true,
     "_isAbsHorizontalCenter": true,
     "_isAbsVerticalCenter": true,
-    "_originalWidth": 0,
-    "_originalHeight": 0,
+    "_originalWidth": 200,
+    "_originalHeight": 200,
     "_alignMode": 2,
     "_lockFlags": 0,
     "_id": ""

@@ -265,7 +265,7 @@ class Builder {
   }
 
   widget(nodeId, flags, values = {}) {
-    // alignFlags: LEFT=1 TOP=2 RIGHT=4 BOTTOM=8 CENTER_H=16 CENTER_V=32
+    // Cocos 3.x AlignFlags: TOP=1 MID=2 BOT=4 LEFT=8 CENTER=16 RIGHT=32（勿与旧错误映射混淆）
     const compId = this.push({
       __type__: 'cc.Widget',
       _name: '',
