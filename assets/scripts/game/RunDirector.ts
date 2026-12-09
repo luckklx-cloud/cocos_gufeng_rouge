@@ -3,7 +3,6 @@ import {
     Button,
     Color,
     Component,
-    Graphics,
     Label,
     Node,
     Sprite,
@@ -17,9 +16,11 @@ import {
 import { ConfigRepository } from '../data/ConfigRepository';
 import { GameEvents } from '../core/GameEvents';
 import { HeroMotor } from './HeroMotor';
-import { DoorDir, RunSession } from './RunSession';
+import { RunSession } from './RunSession';
+import type { DoorDir } from './FloorMap';
 import { HeroRuntimeState } from './HeroRuntimeState';
 import { WeaponOrbitAttack } from './WeaponOrbitAttack';
+import { CombatTouchAttack } from './CombatTouchAttack';
 import { VirtualJoystickView } from '../view/ui/VirtualJoystickView';
 import { SkillButtonsView } from '../view/ui/SkillButtonsView';
 import { GearMenuView } from '../view/ui/GearMenuView';
@@ -146,6 +147,8 @@ export class RunDirector extends Component {
     /** 本房激活的出口方向（清房后可进） */
     private _activeDoors: DoorDir[] = ['left', 'right'];
     private readonly _doorNodes: Partial<Record<DoorDir, Node>> = {};
+    private _bagOverlay: Node | null = null;
+    private _bagOpen = false;
 
     onLoad(): void {
         this.lockPlayfield();
@@ -164,13 +167,13 @@ export class RunDirector extends Component {
 
     update(dt: number): void {
         this.enforcePlayfieldLock();
+        this.syncAliveFromScene();
         if (this._doorCooldown > 0) {
             this._doorCooldown = Math.max(0, this._doorCooldown - dt);
         }
-        if (this._roomBusy) {
+        if (this._roomBusy || this._bagOpen) {
             return;
         }
-        // 关门时也检测靠近，给提示；开门且冷却结束才真正进房
         this.checkDoorEnter();
     }
 
@@ -447,20 +450,13 @@ export class RunDirector extends Component {
         if (this.hintLabel) this.hintLabel.string = text;
     }
 
-    /** 每房随机 2～3 个方向的门（必含出生侧，方便理解入口） */
+    /** 只显示真正有邻房的方向；没有邻房就不放门 */
     private rollActiveDoors(): void {
-        const spawn = RunSession.spawnSide;
-        const pool = ALL_DIRS.slice();
-        // 洗牌
-        for (let i = pool.length - 1; i > 0; i--) {
-            const j = Math.floor(Math.random() * (i + 1));
-            [pool[i], pool[j]] = [pool[j], pool[i]];
-        }
-        const count = 2 + Math.floor(Math.random() * 2); // 2 or 3
-        const picked = new Set<DoorDir>(pool.slice(0, count));
-        if (spawn) picked.add(spawn);
-        this._activeDoors = ALL_DIRS.filter((d) => picked.has(d));
+        const floor = RunSession.ensureFloor();
+        this._activeDoors = floor.doorDirs();
+        // 保底：生成图异常时至少留一个出口
         if (this._activeDoors.length === 0) {
+            console.warn('[RunDirector] 当前房无邻接门，强制右门');
             this._activeDoors = ['right'];
         }
     }
@@ -504,11 +500,24 @@ export class RunDirector extends Component {
 
     public startRoom(): void {
         this._roomBusy = false;
+        RunSession.ensureFloor();
         this.clearEnemies();
         this.rollActiveDoors();
         this.spawnHeroAtEntry();
-        this.spawnMonsters();
-        this.applyDoorVisibility(this._aliveCount <= 0);
+        const room = RunSession.floor.current;
+        if (room.cleared) {
+            // 已清房间：不刷怪，门直接开
+            this._aliveCount = 0;
+            this.applyDoorVisibility(true);
+            this.setHint('此房已清理，可靠近门前往邻房');
+        } else {
+            this.spawnMonsters();
+            this.syncAliveFromScene();
+            this.applyDoorVisibility(this._aliveCount <= 0);
+            if (this._aliveCount <= 0) {
+                RunSession.floor.markCurrentCleared();
+            }
+        }
         this.refreshHud();
         this.emitHeroBars();
         this._doorCooldown = 0.7;
@@ -568,25 +577,32 @@ export class RunDirector extends Component {
             node.layer = this.enemyRoot.layer;
             node.addComponent(UITransform).setContentSize(56, 56);
 
-            const g = node.addComponent(Graphics);
-            g.fillColor = color;
-            g.rect(-28, -28, 56, 56);
-            g.fill();
-            g.strokeColor = new Color(20, 20, 20, 220);
-            g.lineWidth = 2;
-            g.rect(-28, -28, 56, 56);
-            g.stroke();
+            // 用 Sprite 色块（Graphics 在部分环境下不可见，导致“无怪却不开门”）
+            const sp = node.addComponent(Sprite);
+            const src =
+                this.doorLeft?.getComponent(Sprite) ??
+                this.heroNode?.getComponent(Sprite) ??
+                null;
+            if (src?.spriteFrame) {
+                sp.spriteFrame = src.spriteFrame;
+                sp.sizeMode = Sprite.SizeMode.CUSTOM;
+            }
+            sp.color = color;
 
             const nameN = new Node('Name');
             nameN.layer = node.layer;
             nameN.addComponent(UITransform).setContentSize(100, 22);
             const lab = nameN.addComponent(Label);
-            lab.fontSize = 18;
-            lab.lineHeight = 22;
+            lab.fontSize = 22;
+            lab.lineHeight = 26;
             lab.string = cfg.displayName;
             lab.color = Color.WHITE;
             nameN.setPosition(0, 42, 0);
             node.addChild(nameN);
+            if (!sp.spriteFrame) {
+                lab.fontSize = 28;
+                lab.string = `【${cfg.displayName}】`;
+            }
 
             const enemy = node.addComponent(EnemyView);
             enemy.nameLabel = lab;
@@ -619,15 +635,38 @@ export class RunDirector extends Component {
     }
 
     private onEnemyDead(_e: EnemyView): void {
-        this._aliveCount = Math.max(0, this._aliveCount - 1);
+        this.syncAliveFromScene();
         this._heroRuntime?.onKill();
         RunSession.addSouls(1);
         this.refreshHud();
         this.emitHeroBars();
         if (this._aliveCount <= 0) {
+            RunSession.floor.markCurrentCleared();
             this.applyDoorVisibility(true);
         } else {
             this.setHint(`还剩 ${this._aliveCount} 名敌人`);
+        }
+    }
+
+    /** 按场景真实存活敌人数校正；看不见/已毁的怪不会卡住开门 */
+    private syncAliveFromScene(): void {
+        let alive = 0;
+        if (this.enemyRoot?.isValid) {
+            for (const child of this.enemyRoot.children) {
+                if (!child.isValid) continue;
+                const e = child.getComponent(EnemyView);
+                if (e?.alive) {
+                    alive += 1;
+                }
+            }
+        }
+        const prev = this._aliveCount;
+        this._aliveCount = alive;
+        if (alive <= 0 && !this._doorsOpen && !this._roomBusy) {
+            RunSession.ensureFloor().markCurrentCleared();
+            this.applyDoorVisibility(true);
+        } else if (alive !== prev && alive > 0 && !this._doorsOpen) {
+            this.setHint(`击败 ${alive} 名敌人后开门`);
         }
     }
 
@@ -658,7 +697,14 @@ export class RunDirector extends Component {
             return;
         }
         if (!this._doorsOpen) {
-            this.setHint('门未开启：先击败全部敌人');
+            this.syncAliveFromScene();
+        }
+        if (!this._doorsOpen) {
+            this.setHint(
+                this._aliveCount > 0
+                    ? `门未开启：还剩 ${this._aliveCount} 名敌人`
+                    : '正在校正房间状态…请再靠近门一次',
+            );
             return;
         }
         if (this._doorCooldown > 0) {
@@ -673,21 +719,138 @@ export class RunDirector extends Component {
 
     private enterNextRoom(exitDir: DoorDir): void {
         if (this._roomBusy) return;
+        // 没有邻房的门根本不应存在；再防一次
+        if (!RunSession.ensureFloor().current.links[exitDir]) {
+            this.setHint('此方向没有房间');
+            return;
+        }
         this._roomBusy = true;
-        // 从右门出 → 下一房出生在左侧
-        RunSession.spawnSide = RunSession.oppositeDoor(exitDir);
-        const result = RunSession.advanceRoom();
+        const result = RunSession.enterDoor(exitDir);
+        if (!result.moved) {
+            this._roomBusy = false;
+            this.setHint('此方向没有房间');
+            return;
+        }
         if (result.stage > 5) {
             this.setHint('已通关全部关卡（结局流程后续接入）');
             this.scheduleOnce(() => director.loadScene(this.mainMenuSceneName), 1.2);
             return;
         }
-        console.log('[RunDirector] 进入下一房', result, 'spawnSide=', RunSession.spawnSide);
+        console.log('[RunDirector] 进入邻房', result, 'spawnSide=', RunSession.spawnSide);
         this.startRoom();
     }
 
     private onClickBag(): void {
-        console.log('[RunDirector] 打开背包（面板待挂）');
+        this.toggleBag();
+    }
+
+    private toggleBag(): void {
+        this.ensureBagOverlay();
+        if (!this._bagOverlay) return;
+        this._bagOpen = !this._bagOpen;
+        this._bagOverlay.active = this._bagOpen;
+        if (this.heroMotor) {
+            this.heroMotor.enabled = !this._bagOpen;
+        }
+        if (this._bagOpen) {
+            this.setHint('背包（占位）：装备/道具栏后续接入');
+        }
+    }
+
+    private ensureBagOverlay(): void {
+        if (this._bagOverlay?.isValid) {
+            return;
+        }
+        const root = new Node('BackpackOverlay');
+        root.layer = this.node.layer;
+        const rootUi = root.addComponent(UITransform);
+        rootUi.setContentSize(1334, 750);
+
+        const dim = new Node('Dim');
+        dim.layer = root.layer;
+        dim.addComponent(UITransform).setContentSize(1334, 750);
+        const dimSp = dim.addComponent(Sprite);
+        const src =
+            this.doorLeft?.getComponent(Sprite) ??
+            this.heroNode?.getComponent(Sprite) ??
+            null;
+        if (src?.spriteFrame) {
+            dimSp.spriteFrame = src.spriteFrame;
+            dimSp.sizeMode = Sprite.SizeMode.CUSTOM;
+        }
+        dimSp.color = new Color(0, 0, 0, 160);
+        root.addChild(dim);
+
+        const panel = new Node('Panel');
+        panel.layer = root.layer;
+        panel.addComponent(UITransform).setContentSize(520, 360);
+        const panelSp = panel.addComponent(Sprite);
+        if (src?.spriteFrame) {
+            panelSp.spriteFrame = src.spriteFrame;
+            panelSp.sizeMode = Sprite.SizeMode.CUSTOM;
+        }
+        panelSp.color = new Color(40, 36, 48, 245);
+        panel.setPosition(0, 20, 0);
+        root.addChild(panel);
+
+        const title = new Node('Title');
+        title.layer = root.layer;
+        title.addComponent(UITransform).setContentSize(400, 40);
+        const titleLab = title.addComponent(Label);
+        titleLab.string = '背 包';
+        titleLab.fontSize = 32;
+        titleLab.lineHeight = 40;
+        titleLab.color = Color.WHITE;
+        title.setPosition(0, 140, 0);
+        panel.addChild(title);
+
+        const body = new Node('Body');
+        body.layer = root.layer;
+        body.addComponent(UITransform).setContentSize(460, 200);
+        const bodyLab = body.addComponent(Label);
+        bodyLab.string = '装备栏 5 格 / 背包 20 格（占位）\n拖拽合成与拾取后续接入';
+        bodyLab.fontSize = 22;
+        bodyLab.lineHeight = 32;
+        bodyLab.color = new Color(220, 220, 220, 255);
+        bodyLab.overflow = Label.Overflow.RESIZE_HEIGHT;
+        body.setPosition(0, 20, 0);
+        panel.addChild(body);
+
+        const closeBtn = new Node('BtnClose');
+        closeBtn.layer = root.layer;
+        closeBtn.addComponent(UITransform).setContentSize(120, 48);
+        const closeSp = closeBtn.addComponent(Sprite);
+        if (src?.spriteFrame) {
+            closeSp.spriteFrame = src.spriteFrame;
+            closeSp.sizeMode = Sprite.SizeMode.CUSTOM;
+        }
+        closeSp.color = new Color(90, 70, 60, 255);
+        const closeLabN = new Node('Label');
+        closeLabN.layer = root.layer;
+        closeLabN.addComponent(UITransform).setContentSize(100, 40);
+        const closeLab = closeLabN.addComponent(Label);
+        closeLab.string = '关闭';
+        closeLab.fontSize = 24;
+        closeLab.color = Color.WHITE;
+        closeBtn.addChild(closeLabN);
+        closeBtn.setPosition(0, -140, 0);
+        panel.addChild(closeBtn);
+        const btn = closeBtn.addComponent(Button);
+        closeBtn.on(Button.EventType.CLICK, () => {
+            if (this._bagOpen) this.toggleBag();
+        }, this);
+        void btn;
+
+        // 点遮罩也可关
+        dim.addComponent(Button);
+        dim.on(Button.EventType.CLICK, () => {
+            if (this._bagOpen) this.toggleBag();
+        }, this);
+
+        root.active = false;
+        this.node.addChild(root);
+        root.setSiblingIndex(this.node.children.length - 1);
+        this._bagOverlay = root;
     }
 
     private onAttackSkill(): void {
