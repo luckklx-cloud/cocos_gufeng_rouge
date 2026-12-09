@@ -12,10 +12,7 @@ import { EnemyView } from '../view/combat/EnemyView';
 
 const { ccclass, property } = _decorator;
 
-/** 设计文档距离单位 → 像素 */
 const UNIT_TO_PX = 100;
-
-type FlightPhase = 'orbit' | 'fly' | 'return';
 
 export interface StarterWeaponStats {
     displayName: string;
@@ -53,9 +50,17 @@ const STARTERS: Record<string, StarterWeaponStats> = {
     },
 };
 
+interface Projectile {
+    node: Node;
+    vx: number;
+    vy: number;
+    life: number;
+    hit: boolean;
+    spin: number;
+}
+
 /**
- * 环绕武器：敌入范围则投掷飞出，命中后返回。
- * 视觉挂在 GameLayer（与 Hero 同级），避免 UI Graphics 子节点不可见。
+ * 环绕武器始终留在身边自转；攻击时生成副本子弹射向敌人，命中或飞出后销毁。
  */
 @ccclass('WeaponOrbitAttack')
 export class WeaponOrbitAttack extends Component {
@@ -65,7 +70,6 @@ export class WeaponOrbitAttack extends Component {
     @property(Node)
     enemyRoot: Node | null = null;
 
-    /** 武器父节点，通常为 GameLayer */
     @property(Node)
     visualParent: Node | null = null;
 
@@ -79,29 +83,32 @@ export class WeaponOrbitAttack extends Component {
     orbitSpeedDeg = 150;
 
     @property
-    flySpeed = 780;
+    flySpeed = 820;
+
+    /** 武器自身旋转速度（度/秒） */
+    @property
+    selfSpinDeg = 360;
 
     @property
-    returnSpeed = 600;
+    projectileLife = 1.4;
 
-    private _weaponNode: Node | null = null;
+    private _orbitNode: Node | null = null;
     private _label: Label | null = null;
     private _sprite: Sprite | null = null;
     private _stats: StarterWeaponStats = STARTERS.zheng_hang;
-    private _phase: FlightPhase = 'orbit';
     private _angle = 0;
+    private _spin = 0;
     private _cd = 0.15;
-    private _target: Node | null = null;
-    private _hitDone = false;
+    private readonly _projectiles: Projectile[] = [];
     private readonly _tmp = new Vec3();
     private readonly _world = new Vec3();
     private readonly _local = new Vec3();
-    private _onHit: ((damage: number) => void) | null = null;
+    private _onHit: ((damage: number, worldX: number, worldY: number) => void) | null = null;
     private _spriteFrameSrc: Sprite | null = null;
 
     public configure(
         heroId: string,
-        onHit?: (damage: number) => void,
+        onHit?: (damage: number, worldX: number, worldY: number) => void,
         spriteSrc?: Sprite | null,
     ): void {
         this._stats = STARTERS[heroId] ?? STARTERS.zheng_hang;
@@ -109,11 +116,9 @@ export class WeaponOrbitAttack extends Component {
         if (spriteSrc) {
             this._spriteFrameSrc = spriteSrc;
         }
-        this.ensureWeaponVisual();
-        this._phase = 'orbit';
+        this.clearProjectiles();
+        this.ensureOrbitVisual();
         this._cd = 0.15;
-        this._target = null;
-        this._hitDone = false;
     }
 
     public get displayName(): string {
@@ -121,14 +126,15 @@ export class WeaponOrbitAttack extends Component {
     }
 
     onLoad(): void {
-        this.ensureWeaponVisual();
+        this.ensureOrbitVisual();
     }
 
     onDestroy(): void {
-        if (this._weaponNode?.isValid) {
-            this._weaponNode.destroy();
+        this.clearProjectiles();
+        if (this._orbitNode?.isValid) {
+            this._orbitNode.destroy();
         }
-        this._weaponNode = null;
+        this._orbitNode = null;
     }
 
     private resolveParent(): Node | null {
@@ -138,129 +144,108 @@ export class WeaponOrbitAttack extends Component {
         return this.heroNode?.parent ?? null;
     }
 
-    private ensureWeaponVisual(): void {
-        const parent = this.resolveParent();
-        if (!parent || !this.heroNode?.isValid) {
-            return;
+    private clearProjectiles(): void {
+        for (const p of this._projectiles) {
+            if (p.node?.isValid) p.node.destroy();
         }
-        if (this._weaponNode?.isValid) {
-            this.applyWeaponLook();
-            return;
-        }
-        const n = new Node('OrbitWeapon');
-        n.layer = parent.layer;
-        const ui = n.addComponent(UITransform);
-        ui.setContentSize(44, 44);
+        this._projectiles.length = 0;
+    }
 
+    private createWeaponNode(name: string, parent: Node): Node {
+        const n = new Node(name);
+        n.layer = parent.layer;
+        n.addComponent(UITransform).setContentSize(44, 44);
         const sp = n.addComponent(Sprite);
         sp.sizeMode = Sprite.SizeMode.CUSTOM;
-        // 借用场景里已有的白底图/门图，保证一定能显示色块
         const src =
             this._spriteFrameSrc ??
-            this.heroNode.getComponent(Sprite) ??
+            this.heroNode?.getComponent(Sprite) ??
             parent.getComponentInChildren(Sprite);
         if (src?.spriteFrame) {
             sp.spriteFrame = src.spriteFrame;
         }
         sp.color = this._stats.color;
-        this._sprite = sp;
 
-        const nameN = new Node('Tag');
-        nameN.layer = n.layer;
-        nameN.addComponent(UITransform).setContentSize(40, 28);
-        const lab = nameN.addComponent(Label);
+        const tag = new Node('Tag');
+        tag.layer = n.layer;
+        tag.addComponent(UITransform).setContentSize(40, 28);
+        const lab = tag.addComponent(Label);
         lab.string = this._stats.shortName;
         lab.fontSize = 22;
         lab.lineHeight = 28;
         lab.color = Color.BLACK;
-        nameN.setPosition(0, 0, 0);
-        n.addChild(nameN);
-        this._label = lab;
-
+        n.addChild(tag);
         parent.addChild(n);
-        // 提到最前，避免被地板盖住
+        return n;
+    }
+
+    private ensureOrbitVisual(): void {
+        const parent = this.resolveParent();
+        if (!parent || !this.heroNode?.isValid) {
+            return;
+        }
+        if (this._orbitNode?.isValid) {
+            this.applyOrbitLook();
+            return;
+        }
+        const n = this.createWeaponNode('OrbitWeapon', parent);
         n.setSiblingIndex(parent.children.length - 1);
-        this._weaponNode = n;
-        this.applyWeaponLook();
+        this._orbitNode = n;
+        this._sprite = n.getComponent(Sprite);
+        this._label = n.getChildByName('Tag')?.getComponent(Label) ?? null;
+        this.applyOrbitLook();
         this.syncOrbitPosition();
     }
 
-    private applyWeaponLook(): void {
+    private applyOrbitLook(): void {
         if (this._sprite) {
             this._sprite.color = this._stats.color;
-            if (!this._sprite.spriteFrame) {
-                const src =
-                    this._spriteFrameSrc ??
-                    this.heroNode?.getComponent(Sprite) ??
-                    null;
-                if (src?.spriteFrame) {
-                    this._sprite.spriteFrame = src.spriteFrame;
-                    this._sprite.sizeMode = Sprite.SizeMode.CUSTOM;
-                }
-            }
         }
         if (this._label) {
             this._label.string = this._stats.shortName;
         }
-        this._weaponNode?.getComponent(UITransform)?.setContentSize(44, 44);
     }
 
-    /** 环绕点：英雄本地偏移 → 父节点坐标 */
     private orbitOffset(out: Vec3): void {
         const rad = (this._angle * Math.PI) / 180;
-        out.set(
-            Math.cos(rad) * this.orbitRadius,
-            Math.sin(rad) * this.orbitRadius,
-            0,
-        );
+        out.set(Math.cos(rad) * this.orbitRadius, Math.sin(rad) * this.orbitRadius, 0);
     }
 
     private syncOrbitPosition(): void {
-        if (!this._weaponNode || !this.heroNode) return;
+        if (!this._orbitNode || !this.heroNode) return;
         const parent = this.resolveParent();
         if (!parent) return;
         this.orbitOffset(this._tmp);
         this.heroNode.getPosition(this._local);
         this._local.x += this._tmp.x;
         this._local.y += this._tmp.y;
-        // Hero 与 GameLayer 同级父；若 visualParent 就是 hero.parent，直接用
         if (this.heroNode.parent === parent) {
-            this._weaponNode.setPosition(this._local);
-            return;
+            this._orbitNode.setPosition(this._local);
+        } else {
+            this.heroNode.getWorldPosition(this._world);
+            this._world.x += this._tmp.x;
+            this._world.y += this._tmp.y;
+            parent.inverseTransformPoint(this._local, this._world);
+            this._orbitNode.setPosition(this._local);
         }
-        // 否则经世界坐标转换
-        this.heroNode.getWorldPosition(this._world);
-        this._world.x += this._tmp.x;
-        this._world.y += this._tmp.y;
-        parent.inverseTransformPoint(this._local, this._world);
-        this._weaponNode.setPosition(this._local);
+        this._orbitNode.setRotationFromEuler(0, 0, this._spin);
     }
 
     update(dt: number): void {
         if (!this.heroNode?.isValid) {
             return;
         }
-        this.ensureWeaponVisual();
-        if (!this._weaponNode?.isValid) {
-            return;
-        }
-
-        if (this._phase === 'orbit') {
-            this._cd = Math.max(0, this._cd - dt);
-            this._angle += this.orbitSpeedDeg * dt;
+        this.ensureOrbitVisual();
+        this._cd = Math.max(0, this._cd - dt);
+        this._angle += this.orbitSpeedDeg * dt;
+        this._spin = (this._spin + this.selfSpinDeg * dt) % 360;
+        if (this._orbitNode?.isValid) {
             this.syncOrbitPosition();
-            if (this._cd <= 0) {
-                this.tryStartThrow();
-            }
-            return;
         }
-
-        if (this._phase === 'fly') {
-            this.stepFly(dt);
-            return;
+        if (this._cd <= 0) {
+            this.tryFireProjectile();
         }
-
-        this.stepReturn(dt);
+        this.updateProjectiles(dt);
     }
 
     private attackRangePx(): number {
@@ -271,14 +256,38 @@ export class WeaponOrbitAttack extends Component {
         return Math.round(this.baseDamage * this._stats.damageCoeff);
     }
 
-    private tryStartThrow(): void {
+    private tryFireProjectile(): void {
         const enemy = this.findNearestEnemy(this.attackRangePx());
-        if (!enemy) {
+        if (!enemy || !this._orbitNode?.isValid) {
             return;
         }
-        this._target = enemy.node;
-        this._phase = 'fly';
-        this._hitDone = false;
+        const parent = this.resolveParent();
+        if (!parent) {
+            return;
+        }
+
+        // 环绕武器不消失：复制一份射出去
+        const projNode = this.createWeaponNode('WeaponProjectile', parent);
+        this._orbitNode.getPosition(this._tmp);
+        projNode.setPosition(this._tmp);
+        projNode.setRotationFromEuler(0, 0, this._spin);
+
+        enemy.node.getWorldPosition(this._world);
+        parent.inverseTransformPoint(this._local, this._world);
+        let dx = this._local.x - this._tmp.x;
+        let dy = this._local.y - this._tmp.y;
+        const len = Math.sqrt(dx * dx + dy * dy) || 1;
+        dx /= len;
+        dy /= len;
+
+        this._projectiles.push({
+            node: projNode,
+            vx: dx * this.flySpeed,
+            vy: dy * this.flySpeed,
+            life: this.projectileLife,
+            hit: false,
+            spin: this._spin,
+        });
         this._cd = this._stats.cooldown;
     }
 
@@ -303,71 +312,53 @@ export class WeaponOrbitAttack extends Component {
         return best;
     }
 
-    private stepFly(dt: number): void {
-        if (!this._weaponNode || !this.heroNode) {
-            this._phase = 'orbit';
-            return;
-        }
+    private updateProjectiles(dt: number): void {
         const parent = this.resolveParent();
         if (!parent) {
-            this._phase = 'orbit';
             return;
         }
-        if (!this._target?.isValid) {
-            this._phase = 'return';
-            return;
-        }
-        const enemy = this._target.getComponent(EnemyView);
-        if (!enemy?.alive) {
-            this._phase = 'return';
-            return;
-        }
-
-        this._target.getWorldPosition(this._world);
-        parent.inverseTransformPoint(this._local, this._world);
-        this._weaponNode.getPosition(this._tmp);
-        const dx = this._local.x - this._tmp.x;
-        const dy = this._local.y - this._tmp.y;
-        const len = Math.sqrt(dx * dx + dy * dy);
-        if (len <= 40) {
-            if (!this._hitDone) {
-                this._hitDone = true;
-                const dmg = this.damageAmount();
-                enemy.takeDamage(dmg);
-                this._onHit?.(dmg);
+        for (let i = this._projectiles.length - 1; i >= 0; i--) {
+            const p = this._projectiles[i];
+            if (!p.node?.isValid) {
+                this._projectiles.splice(i, 1);
+                continue;
             }
-            this._phase = 'return';
-            this._target = null;
-            return;
-        }
-        const step = Math.min(len, this.flySpeed * dt);
-        this._tmp.x += (dx / len) * step;
-        this._tmp.y += (dy / len) * step;
-        this._weaponNode.setPosition(this._tmp);
-    }
+            p.life -= dt;
+            p.spin = (p.spin + this.selfSpinDeg * 1.6 * dt) % 360;
+            p.node.getPosition(this._tmp);
+            this._tmp.x += p.vx * dt;
+            this._tmp.y += p.vy * dt;
+            p.node.setPosition(this._tmp);
+            p.node.setRotationFromEuler(0, 0, p.spin);
 
-    private stepReturn(dt: number): void {
-        if (!this._weaponNode || !this.heroNode) {
-            this._phase = 'orbit';
-            return;
+            if (!p.hit && this.enemyRoot) {
+                for (const child of this.enemyRoot.children) {
+                    const e = child.getComponent(EnemyView);
+                    if (!e?.alive) continue;
+                    child.getWorldPosition(this._world);
+                    parent.inverseTransformPoint(this._local, this._world);
+                    const dx = this._local.x - this._tmp.x;
+                    const dy = this._local.y - this._tmp.y;
+                    if (dx * dx + dy * dy <= 42 * 42) {
+                        p.hit = true;
+                        const dmg = this.damageAmount();
+                        e.takeDamage(dmg);
+                        child.getWorldPosition(this._world);
+                        this._onHit?.(dmg, this._world.x, this._world.y);
+                        break;
+                    }
+                }
+            }
+
+            const out =
+                Math.abs(this._tmp.x) > 700 ||
+                Math.abs(this._tmp.y) > 420 ||
+                p.life <= 0 ||
+                p.hit;
+            if (out) {
+                p.node.destroy();
+                this._projectiles.splice(i, 1);
+            }
         }
-        this._angle += this.orbitSpeedDeg * dt * 0.35;
-        this.orbitOffset(this._tmp);
-        this.heroNode.getPosition(this._local);
-        const ox = this._local.x + this._tmp.x;
-        const oy = this._local.y + this._tmp.y;
-        this._weaponNode.getPosition(this._world);
-        const dx = ox - this._world.x;
-        const dy = oy - this._world.y;
-        const len = Math.sqrt(dx * dx + dy * dy);
-        if (len < 10) {
-            this._weaponNode.setPosition(ox, oy, 0);
-            this._phase = 'orbit';
-            return;
-        }
-        const step = Math.min(len, this.returnSpeed * dt);
-        this._world.x += (dx / len) * step;
-        this._world.y += (dy / len) * step;
-        this._weaponNode.setPosition(this._world);
     }
 }

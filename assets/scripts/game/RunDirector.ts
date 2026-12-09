@@ -10,6 +10,9 @@ import {
     UITransform,
     Vec3,
     Widget,
+    UIOpacity,
+    tween,
+    Tween,
     director,
     resources,
 } from 'cc';
@@ -21,6 +24,7 @@ import type { DoorDir } from './FloorMap';
 import { HeroRuntimeState } from './HeroRuntimeState';
 import { WeaponOrbitAttack } from './WeaponOrbitAttack';
 import { CombatTouchAttack } from './CombatTouchAttack';
+import { FloatingText } from '../view/ui/FloatingText';
 import { VirtualJoystickView } from '../view/ui/VirtualJoystickView';
 import { SkillButtonsView } from '../view/ui/SkillButtonsView';
 import { GearMenuView } from '../view/ui/GearMenuView';
@@ -149,9 +153,14 @@ export class RunDirector extends Component {
     private readonly _doorNodes: Partial<Record<DoorDir, Node>> = {};
     private _bagOverlay: Node | null = null;
     private _bagOpen = false;
+    private _toastNode: Node | null = null;
+    private _toastLabel: Label | null = null;
+    private _toastOpacity: UIOpacity | null = null;
+    private _toastSeq = 0;
 
     onLoad(): void {
         this.lockPlayfield();
+        this.hideRunChrome();
         this.ensureEnemyRoot();
         this.ensureFourDoors();
         this.initHeroRuntime();
@@ -163,6 +172,19 @@ export class RunDirector extends Component {
         this.refreshHud();
         this.emitHeroBars();
         this.startRoom();
+    }
+
+    /** 隐藏角色名、右上圣物四槽、正中常驻提示 */
+    private hideRunChrome(): void {
+        const name = this.heroNode?.getChildByName('Name');
+        if (name) name.active = false;
+        const relics = this.node.getChildByName('RelicSlots');
+        if (relics) relics.active = false;
+        if (this.hintLabel) {
+            this.hintLabel.node.active = false;
+        }
+        const hintNode = this.node.getChildByName('HintLabel');
+        if (hintNode) hintNode.active = false;
     }
 
     update(dt: number): void {
@@ -363,6 +385,7 @@ export class RunDirector extends Component {
         atk.configure(
             RunSession.selectedHeroId,
             () => {
+                // 飘字由 EnemyView.onDamaged 统一弹出，避免重复
                 this._heroRuntime?.onWeaponHit();
                 this.emitHeroBars();
             },
@@ -396,12 +419,13 @@ export class RunDirector extends Component {
         const heroView = this.heroNode?.getComponent(HeroView);
         if (heroView) {
             heroView.heroId = heroId;
-            heroView.applyDisplayName(name);
-        } else {
-            const label = this.heroNode?.getChildByName('Name')?.getComponent(Label);
-            if (label) label.string = name;
+            // Run 场景不展示角色名
+            heroView.applyDisplayName('');
         }
+        const nameNode = this.heroNode?.getChildByName('Name');
+        if (nameNode) nameNode.active = false;
         this.applyHeroSprite(heroId);
+        void name;
     }
 
     private applyHeroSprite(heroId: string): void {
@@ -447,7 +471,82 @@ export class RunDirector extends Component {
     }
 
     private setHint(text: string): void {
-        if (this.hintLabel) this.hintLabel.string = text;
+        // 正中常驻提示关闭；改左上角弹出后淡出
+        if (this.hintLabel) {
+            this.hintLabel.node.active = false;
+        }
+        this.showToast(text);
+    }
+
+    private ensureToast(): void {
+        if (this._toastNode?.isValid) {
+            return;
+        }
+        const n = new Node('ToastHint');
+        n.layer = this.node.layer;
+        n.addComponent(UITransform).setContentSize(420, 40);
+        const lab = n.addComponent(Label);
+        lab.fontSize = 22;
+        lab.lineHeight = 28;
+        lab.color = Color.WHITE;
+        lab.horizontalAlign = Label.HorizontalAlign.LEFT;
+        lab.overflow = Label.Overflow.SHRINK;
+        const op = n.addComponent(UIOpacity);
+        op.opacity = 0;
+        // 左上角：Canvas 中心坐标系
+        n.setPosition(-520, 320, 0);
+        this.node.addChild(n);
+        n.setSiblingIndex(this.node.children.length - 1);
+        this._toastNode = n;
+        this._toastLabel = lab;
+        this._toastOpacity = op;
+    }
+
+    private showToast(text: string): void {
+        this.ensureToast();
+        if (!this._toastNode || !this._toastLabel || !this._toastOpacity) {
+            return;
+        }
+        this._toastSeq += 1;
+        const seq = this._toastSeq;
+        this._toastLabel.string = text;
+        this._toastNode.active = true;
+        this._toastOpacity.opacity = 255;
+        // 从上往下弹入
+        this._toastNode.setPosition(-520, 360, 0);
+        Tween.stopAllByTarget(this._toastNode);
+        Tween.stopAllByTarget(this._toastOpacity);
+        tween(this._toastNode)
+            .to(0.22, { position: new Vec3(-520, 300, 0) })
+            .start();
+        tween(this._toastOpacity)
+            .delay(2.5)
+            .to(0.5, { opacity: 0 })
+            .call(() => {
+                if (seq === this._toastSeq && this._toastNode?.isValid) {
+                    this._toastNode.active = false;
+                }
+            })
+            .start();
+    }
+
+    private spawnDamageFloatWorld(worldX: number, worldY: number, amount: number): void {
+        const parent = this._gameLayer ?? this.heroNode?.parent ?? this.node;
+        if (!parent?.isValid) return;
+        const world = new Vec3(worldX, worldY, 0);
+        const local = new Vec3();
+        parent.inverseTransformPoint(local, world);
+        FloatingText.spawnDamage(parent, local, amount);
+    }
+
+    private spawnDamageFloatAtNode(target: Node, amount: number): void {
+        const parent = this._gameLayer ?? this.heroNode?.parent ?? this.node;
+        if (!parent?.isValid || !target?.isValid) return;
+        const world = new Vec3();
+        target.getWorldPosition(world);
+        const local = new Vec3();
+        parent.inverseTransformPoint(local, world);
+        FloatingText.spawnDamage(parent, local, amount);
     }
 
     /** 只显示真正有邻房的方向；没有邻房就不放门 */
@@ -547,6 +646,9 @@ export class RunDirector extends Component {
         if (!rt || rt.hp <= 0) return;
         const dead = rt.takeDamage(amount);
         this.emitHeroBars();
+        if (this.heroNode) {
+            this.spawnDamageFloatAtNode(this.heroNode, amount);
+        }
         if (dead) {
             this.setHint('你已倒下…（回主界面）');
             this._roomBusy = true;
@@ -613,6 +715,7 @@ export class RunDirector extends Component {
                 atk: Math.round(cfg.baseAtk * coeff),
                 moveSpeed: cfg.moveSpeed,
                 onDead: (self) => this.onEnemyDead(self),
+                onDamaged: (amt, self) => this.spawnDamageFloatAtNode(self.node, amt),
             });
             const motor = node.addComponent(EnemyMotor);
             motor.target = this.heroNode;
