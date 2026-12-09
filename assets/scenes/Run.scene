@@ -8862,7 +8862,7 @@
       "__id__": 62
     },
     "mainMenuSceneName": "MainMenu",
-    "doorEnterDistance": 80,
+    "doorEnterDistance": 120,
     "_id": ""
   },
   {

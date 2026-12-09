@@ -47,12 +47,12 @@ const ENEMY_COLORS = [
 
 const ALL_DIRS: DoorDir[] = ['left', 'right', 'up', 'down'];
 
-/** 门在 Room 本地坐标；上下略小于半高，保证夹在房间内 */
+/** 门在 Room 本地坐标（宽1200高520）：左右竖门、上下横门贴边 */
 const DOOR_LOCAL: Record<DoorDir, { x: number; y: number }> = {
-    left: { x: -520, y: 0 },
-    right: { x: 520, y: 0 },
-    up: { x: 0, y: 220 },
-    down: { x: 0, y: -220 },
+    left: { x: -560, y: 0 },
+    right: { x: 560, y: 0 },
+    up: { x: 0, y: 240 },
+    down: { x: 0, y: -240 },
 };
 
 /** 出生点相对门口向内偏移 */
@@ -130,7 +130,7 @@ export class RunDirector extends Component {
     mainMenuSceneName = 'MainMenu';
 
     @property
-    doorEnterDistance = 55;
+    doorEnterDistance = 100;
 
     private _aliveCount = 0;
     private _doorsOpen = false;
@@ -167,9 +167,10 @@ export class RunDirector extends Component {
         if (this._doorCooldown > 0) {
             this._doorCooldown = Math.max(0, this._doorCooldown - dt);
         }
-        if (!this._doorsOpen || this._roomBusy || this._doorCooldown > 0) {
+        if (this._roomBusy) {
             return;
         }
+        // 关门时也检测靠近，给提示；开门且冷却结束才真正进房
         this.checkDoorEnter();
     }
 
@@ -236,6 +237,7 @@ export class RunDirector extends Component {
             n.setPosition(pos.x, pos.y, 0);
             n.active = true;
         }
+        this.normalizeDoorVisuals();
     }
 
     private createDoorNode(name: string, dir: DoorDir): Node {
@@ -243,7 +245,13 @@ export class RunDirector extends Component {
         const n = new Node(name);
         n.layer = this.roomNode!.layer;
         const ui = n.addComponent(UITransform);
-        ui.setContentSize(48, 96);
+        // 左右：竖条；上下：横条。不要再旋转，否则方位看起来反了
+        if (dir === 'up' || dir === 'down') {
+            ui.setContentSize(140, 36);
+        } else {
+            ui.setContentSize(36, 140);
+        }
+        n.setRotationFromEuler(0, 0, 0);
         const sp = n.addComponent(Sprite);
         const tplSp = template?.getComponent(Sprite);
         if (tplSp?.spriteFrame) {
@@ -251,12 +259,47 @@ export class RunDirector extends Component {
             sp.sizeMode = Sprite.SizeMode.CUSTOM;
         }
         sp.color = new Color(120, 95, 70, 180);
-        if (dir === 'up' || dir === 'down') {
-            ui.setContentSize(96, 48);
-            n.setRotationFromEuler(0, 0, 90);
-        }
+        // 方向字，避免上下看错
+        const tag = new Node('DirTag');
+        tag.layer = n.layer;
+        tag.addComponent(UITransform).setContentSize(40, 28);
+        const lab = tag.addComponent(Label);
+        lab.string = { left: '左', right: '右', up: '上', down: '下' }[dir];
+        lab.fontSize = 22;
+        lab.lineHeight = 28;
+        lab.color = Color.WHITE;
+        n.addChild(tag);
         this.roomNode!.addChild(n);
         return n;
+    }
+
+    /** 校正已有左右门尺寸，并给上下门补标签 */
+    private normalizeDoorVisuals(): void {
+        for (const dir of ALL_DIRS) {
+            const n = this._doorNodes[dir];
+            if (!n?.isValid) continue;
+            n.setRotationFromEuler(0, 0, 0);
+            const ui = n.getComponent(UITransform);
+            if (ui) {
+                if (dir === 'up' || dir === 'down') {
+                    ui.setContentSize(140, 36);
+                } else {
+                    ui.setContentSize(36, 140);
+                }
+            }
+            let tag = n.getChildByName('DirTag');
+            if (!tag) {
+                tag = new Node('DirTag');
+                tag.layer = n.layer;
+                tag.addComponent(UITransform).setContentSize(40, 28);
+                const lab = tag.addComponent(Label);
+                lab.string = { left: '左', right: '右', up: '上', down: '下' }[dir];
+                lab.fontSize = 22;
+                lab.lineHeight = 28;
+                lab.color = Color.WHITE;
+                n.addChild(tag);
+            }
+        }
     }
 
     private initHeroRuntime(): void {
@@ -298,7 +341,6 @@ export class RunDirector extends Component {
     }
 
     private wireWeaponAttack(): void {
-        // 禁用旧近战触碰组件（若场景/历史代码加过）
         const legacy = this.getComponent(CombatTouchAttack);
         if (legacy) {
             legacy.enabled = false;
@@ -309,10 +351,20 @@ export class RunDirector extends Component {
         }
         atk.heroNode = this.heroNode;
         atk.enemyRoot = this.enemyRoot;
-        atk.configure(RunSession.selectedHeroId, () => {
-            this._heroRuntime?.onWeaponHit();
-            this.emitHeroBars();
-        });
+        // 与 Hero 同挂 GameLayer，保证环绕武器一定能看见
+        atk.visualParent = this.heroNode?.parent ?? this._gameLayer;
+        const spriteSrc =
+            this.doorLeft?.getComponent(Sprite) ??
+            this.heroNode?.getComponent(Sprite) ??
+            null;
+        atk.configure(
+            RunSession.selectedHeroId,
+            () => {
+                this._heroRuntime?.onWeaponHit();
+                this.emitHeroBars();
+            },
+            spriteSrc,
+        );
         this._weaponAtk = atk;
     }
 
@@ -581,17 +633,41 @@ export class RunDirector extends Component {
 
     private checkDoorEnter(): void {
         if (!this.heroNode) return;
+        // Hero 与 Room 同在 GameLayer 且原点一致：用本地坐标比世界坐标更稳
+        this.heroNode.getPosition(this._heroPos);
+        const enterR = Math.max(100, this.doorEnterDistance);
+        const nearR = enterR + 40;
+        let nearest: DoorDir | null = null;
+        let nearestD = Number.MAX_VALUE;
         for (const dir of this._activeDoors) {
             const door = this._doorNodes[dir];
             if (!door?.isValid || !door.active) continue;
-            door.getWorldPosition(this._doorPos);
-            this.heroNode.getWorldPosition(this._heroPos);
-            const dx = this._heroPos.x - this._doorPos.x;
-            const dy = this._heroPos.y - this._doorPos.y;
-            if (dx * dx + dy * dy <= this.doorEnterDistance * this.doorEnterDistance) {
-                this.enterNextRoom(dir);
-                break;
+            const dp = DOOR_LOCAL[dir];
+            const dx = this._heroPos.x - dp.x;
+            const dy = this._heroPos.y - dp.y;
+            const d2 = dx * dx + dy * dy;
+            if (d2 < nearestD) {
+                nearestD = d2;
+                nearest = dir;
             }
+        }
+        if (nearest == null) {
+            return;
+        }
+        if (nearestD > nearR * nearR) {
+            return;
+        }
+        if (!this._doorsOpen) {
+            this.setHint('门未开启：先击败全部敌人');
+            return;
+        }
+        if (this._doorCooldown > 0) {
+            return;
+        }
+        if (nearestD <= enterR * enterR) {
+            this.enterNextRoom(nearest);
+        } else {
+            this.setHint('再靠近一点即可进入');
         }
     }
 
