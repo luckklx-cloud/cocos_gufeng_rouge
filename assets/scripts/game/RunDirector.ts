@@ -25,6 +25,7 @@ import { HeroRuntimeState } from './HeroRuntimeState';
 import { WeaponOrbitAttack } from './WeaponOrbitAttack';
 import { CombatTouchAttack } from './CombatTouchAttack';
 import { FloatingText } from '../view/ui/FloatingText';
+import { WeaponCdSlotView } from '../view/ui/WeaponCdSlotView';
 import { VirtualJoystickView } from '../view/ui/VirtualJoystickView';
 import { SkillButtonsView } from '../view/ui/SkillButtonsView';
 import { GearMenuView } from '../view/ui/GearMenuView';
@@ -52,13 +53,15 @@ const ENEMY_COLORS = [
 
 const ALL_DIRS: DoorDir[] = ['left', 'right', 'up', 'down'];
 
-/** 门在 Room 本地坐标（宽1200高520）：左右竖门、上下横门贴边 */
+/** 门在 Room 本地坐标（铺满 1334×750）：左右竖门、上下横门贴边 */
 const DOOR_LOCAL: Record<DoorDir, { x: number; y: number }> = {
-    left: { x: -560, y: 0 },
-    right: { x: 560, y: 0 },
-    up: { x: 0, y: 240 },
-    down: { x: 0, y: -240 },
+    left: { x: -640, y: 0 },
+    right: { x: 640, y: 0 },
+    up: { x: 0, y: 350 },
+    down: { x: 0, y: -350 },
 };
+
+const ROOM_SIZE = { width: 1334, height: 750 };
 
 /** 出生点相对门口向内偏移 */
 const SPAWN_INSET = 90;
@@ -157,18 +160,21 @@ export class RunDirector extends Component {
     private _toastLabel: Label | null = null;
     private _toastOpacity: UIOpacity | null = null;
     private _toastSeq = 0;
+    private _weaponCdSlot: WeaponCdSlotView | null = null;
 
     onLoad(): void {
         this.lockPlayfield();
         this.hideRunChrome();
         this.ensureEnemyRoot();
         this.ensureFourDoors();
+        this.expandRoomToFullscreen();
         this.initHeroRuntime();
         this.bindButtons();
         this.applySelectedHero();
         this.wireMotor();
         this.wireGear();
         this.wireWeaponAttack();
+        this.ensureWeaponCdSlot();
         this.refreshHud();
         this.emitHeroBars();
         this.startRoom();
@@ -185,6 +191,32 @@ export class RunDirector extends Component {
         }
         const hintNode = this.node.getChildByName('HintLabel');
         if (hintNode) hintNode.active = false;
+    }
+
+    /** 房间铺满设计分辨率，避免四周留黑 */
+    private expandRoomToFullscreen(): void {
+        if (!this.roomNode) return;
+        const ui = this.roomNode.getComponent(UITransform);
+        if (ui) {
+            ui.setContentSize(ROOM_SIZE.width, ROOM_SIZE.height);
+        }
+        const sp = this.roomNode.getComponent(Sprite);
+        if (sp) {
+            sp.sizeMode = Sprite.SizeMode.CUSTOM;
+        }
+        if (this._gameLayer) {
+            const gui = this._gameLayer.getComponent(UITransform);
+            if (gui) {
+                gui.setContentSize(ROOM_SIZE.width, ROOM_SIZE.height);
+            }
+        }
+        // 门贴到新边缘
+        for (const dir of ALL_DIRS) {
+            const n = this._doorNodes[dir];
+            if (!n?.isValid) continue;
+            const pos = DOOR_LOCAL[dir];
+            n.setPosition(pos.x, pos.y, 0);
+        }
     }
 
     update(dt: number): void {
@@ -394,6 +426,15 @@ export class RunDirector extends Component {
         this._weaponAtk = atk;
     }
 
+    private ensureWeaponCdSlot(): void {
+        if (!this._weaponAtk) return;
+        const src =
+            this.doorLeft?.getComponent(Sprite) ??
+            this.heroNode?.getComponent(Sprite) ??
+            null;
+        this._weaponCdSlot = WeaponCdSlotView.attachToCanvas(this.node, this._weaponAtk, src);
+    }
+
     private wireMotor(): void {
         if (!this.heroMotor) return;
         if (this.joystick) this.heroMotor.joystick = this.joystick;
@@ -573,12 +614,7 @@ export class RunDirector extends Component {
                 sp.color = open ? new Color(120, 200, 120, 255) : new Color(120, 95, 70, 180);
             }
         }
-        if (open) {
-            const names = this._activeDoors
-                .map((d) => ({ left: '左', right: '右', up: '上', down: '下' }[d]))
-                .join('/');
-            this.setHint(`门已开启（${names}），靠近可进入下一间`);
-        }
+        // 开门/击杀不再弹提示
     }
 
     private spawnHeroAtEntry(): void {
@@ -608,7 +644,6 @@ export class RunDirector extends Component {
             // 已清房间：不刷怪，门直接开
             this._aliveCount = 0;
             this.applyDoorVisibility(true);
-            this.setHint('此房已清理，可靠近门前往邻房');
         } else {
             this.spawnMonsters();
             this.syncAliveFromScene();
@@ -734,7 +769,6 @@ export class RunDirector extends Component {
             this._aliveCount += 1;
         }
         console.log('[RunDirector] 刷怪', count, 'alive=', this._aliveCount);
-        this.setHint(`击败 ${this._aliveCount} 名敌人后开门`);
     }
 
     private onEnemyDead(_e: EnemyView): void {
@@ -746,8 +780,6 @@ export class RunDirector extends Component {
         if (this._aliveCount <= 0) {
             RunSession.floor.markCurrentCleared();
             this.applyDoorVisibility(true);
-        } else {
-            this.setHint(`还剩 ${this._aliveCount} 名敌人`);
         }
     }
 
@@ -763,13 +795,10 @@ export class RunDirector extends Component {
                 }
             }
         }
-        const prev = this._aliveCount;
         this._aliveCount = alive;
         if (alive <= 0 && !this._doorsOpen && !this._roomBusy) {
             RunSession.ensureFloor().markCurrentCleared();
             this.applyDoorVisibility(true);
-        } else if (alive !== prev && alive > 0 && !this._doorsOpen) {
-            this.setHint(`击败 ${alive} 名敌人后开门`);
         }
     }
 
@@ -803,11 +832,6 @@ export class RunDirector extends Component {
             this.syncAliveFromScene();
         }
         if (!this._doorsOpen) {
-            this.setHint(
-                this._aliveCount > 0
-                    ? `门未开启：还剩 ${this._aliveCount} 名敌人`
-                    : '正在校正房间状态…请再靠近门一次',
-            );
             return;
         }
         if (this._doorCooldown > 0) {
@@ -816,7 +840,6 @@ export class RunDirector extends Component {
         if (nearestD <= enterR * enterR) {
             this.enterNextRoom(nearest);
         } else {
-            this.setHint('再靠近一点即可进入');
         }
     }
 

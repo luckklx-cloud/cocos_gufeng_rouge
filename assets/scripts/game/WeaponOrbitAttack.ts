@@ -99,6 +99,7 @@ export class WeaponOrbitAttack extends Component {
     private _angle = 0;
     private _spin = 0;
     private _cd = 0.15;
+    private _cdTotal = 0.15;
     private readonly _projectiles: Projectile[] = [];
     private readonly _tmp = new Vec3();
     private readonly _world = new Vec3();
@@ -118,11 +119,34 @@ export class WeaponOrbitAttack extends Component {
         }
         this.clearProjectiles();
         this.ensureOrbitVisual();
+        this._cdTotal = 0.15;
         this._cd = 0.15;
     }
 
     public get displayName(): string {
         return this._stats.displayName;
+    }
+
+    public get shortName(): string {
+        return this._stats.shortName;
+    }
+
+    public get weaponColor(): Color {
+        return this._stats.color;
+    }
+
+    /** 冷却进度：1=刚进入CD满遮罩，0=可用 */
+    public getCdProgress(): number {
+        if (this._cdTotal <= 0) return 0;
+        return Math.max(0, Math.min(1, this._cd / this._cdTotal));
+    }
+
+    public getCdRemaining(): number {
+        return Math.max(0, this._cd);
+    }
+
+    public isOnCooldown(): boolean {
+        return this._cd > 0.02;
     }
 
     onLoad(): void {
@@ -288,7 +312,8 @@ export class WeaponOrbitAttack extends Component {
             hit: false,
             spin: this._spin,
         });
-        this._cd = this._stats.cooldown;
+        this._cdTotal = this._stats.cooldown;
+        this._cd = this._cdTotal;
     }
 
     private findNearestEnemy(rangePx: number): EnemyView | null {
@@ -351,7 +376,7 @@ export class WeaponOrbitAttack extends Component {
             }
 
             const out =
-                Math.abs(this._tmp.x) > 700 ||
+                Math.abs(this._tmp.x) > 720 ||
                 Math.abs(this._tmp.y) > 420 ||
                 p.life <= 0 ||
                 p.hit;
