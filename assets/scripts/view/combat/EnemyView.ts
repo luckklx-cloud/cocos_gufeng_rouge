@@ -2,9 +2,6 @@ import { _decorator, Color, Component, Label, Sprite } from 'cc';
 
 const { ccclass, property } = _decorator;
 
-/**
- * 敌人表现：血量、受击与死亡回调。
- */
 @ccclass('EnemyView')
 export class EnemyView extends Component {
     @property
@@ -21,6 +18,12 @@ export class EnemyView extends Component {
 
     @property
     moveSpeed = 90;
+
+    @property
+    expReward = 6;
+
+    @property
+    goldReward = 4;
 
     private _hp = 30;
     private _alive = true;
@@ -42,6 +45,8 @@ export class EnemyView extends Component {
         maxHp: number;
         atk: number;
         moveSpeed: number;
+        expReward?: number;
+        goldReward?: number;
         onDead?: (self: EnemyView) => void;
         onDamaged?: (amount: number, self: EnemyView) => void;
     }): void {
@@ -50,6 +55,8 @@ export class EnemyView extends Component {
         this._hp = opts.maxHp;
         this.atk = opts.atk;
         this.moveSpeed = opts.moveSpeed;
+        this.expReward = opts.expReward ?? 6;
+        this.goldReward = opts.goldReward ?? 4;
         this._alive = true;
         this._onDead = opts.onDead ?? null;
         this._onDamaged = opts.onDamaged ?? null;
@@ -68,7 +75,6 @@ export class EnemyView extends Component {
         }
     }
 
-    /** 受到伤害；死亡返回 true */
     public takeDamage(amount: number): boolean {
         if (!this._alive) return true;
         this._hp -= amount;

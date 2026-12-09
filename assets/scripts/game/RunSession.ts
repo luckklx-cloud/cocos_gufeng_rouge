@@ -3,8 +3,11 @@ import type { DoorDir } from './FloorMap';
 
 export type { DoorDir };
 
+/** 升到下级所需经验（设计文档 MVP） */
+const EXP_TO_NEXT = [20, 35, 55, 80, 110, 145, 185, 230, 280];
+
 /**
- * 本局会话（内存单例）：选角、关卡进度、本局魂等跨场景数据。
+ * 本局会话（内存单例）：选角、关卡进度、金币/经验/魂等跨场景数据。
  */
 export class RunSession {
     private static _selectedHeroId = 'zheng_hang';
@@ -12,6 +15,8 @@ export class RunSession {
     private static _roomTotal = 6;
     private static _souls = 0;
     private static _gold = 0;
+    private static _level = 1;
+    private static _exp = 0;
     private static _spawnSide: DoorDir | null = null;
     private static _floor: FloorMap | null = null;
 
@@ -27,7 +32,6 @@ export class RunSession {
         return RunSession._stage;
     }
 
-    /** 进度：已访问房间序号（1-based） */
     static get roomIndex(): number {
         const floor = RunSession._floor;
         if (!floor) return 1;
@@ -48,6 +52,29 @@ export class RunSession {
 
     static get gold(): number {
         return RunSession._gold;
+    }
+
+    static get level(): number {
+        return RunSession._level;
+    }
+
+    static get exp(): number {
+        return RunSession._exp;
+    }
+
+    static get expToNext(): number {
+        const idx = Math.min(EXP_TO_NEXT.length - 1, Math.max(0, RunSession._level - 1));
+        if (RunSession._level > EXP_TO_NEXT.length) {
+            return 280 + (RunSession._level - 10) * 70;
+        }
+        return EXP_TO_NEXT[idx] ?? 20;
+    }
+
+    /** 0~1 当前级经验进度 */
+    static get expProgress(): number {
+        const need = RunSession.expToNext;
+        if (need <= 0) return 0;
+        return Math.max(0, Math.min(1, RunSession._exp / need));
     }
 
     static get spawnSide(): DoorDir | null {
@@ -81,6 +108,8 @@ export class RunSession {
         RunSession._roomTotal = 6;
         RunSession._souls = 0;
         RunSession._gold = 0;
+        RunSession._level = 1;
+        RunSession._exp = 0;
         RunSession._spawnSide = null;
         RunSession._floor = FloorMap.generate(RunSession._roomTotal);
     }
@@ -90,10 +119,26 @@ export class RunSession {
     }
 
     static addSouls(n: number): void {
-        RunSession._souls += n;
+        RunSession._souls += Math.max(0, n);
     }
 
-    /** 朝有邻房的方向移动；本关全清后再出门则进下一关 */
+    static addGold(n: number): void {
+        RunSession._gold += Math.max(0, n);
+    }
+
+    /** 增加经验；返回升了几级 */
+    static addExp(n: number): number {
+        if (n <= 0) return 0;
+        RunSession._exp += n;
+        let levels = 0;
+        while (RunSession._exp >= RunSession.expToNext) {
+            RunSession._exp -= RunSession.expToNext;
+            RunSession._level += 1;
+            levels += 1;
+        }
+        return levels;
+    }
+
     static enterDoor(dir: DoorDir): {
         stage: number;
         roomIndex: number;
@@ -137,6 +182,8 @@ export class RunSession {
         RunSession._stage = 1;
         RunSession._souls = 0;
         RunSession._gold = 0;
+        RunSession._level = 1;
+        RunSession._exp = 0;
         RunSession._spawnSide = null;
         RunSession._floor = null;
     }

@@ -161,6 +161,9 @@ export class RunDirector extends Component {
     private _toastOpacity: UIOpacity | null = null;
     private _toastSeq = 0;
     private _weaponCdSlot: WeaponCdSlotView | null = null;
+    private readonly _pauseReasons = new Set<string>();
+    private _expBarFill: Sprite | null = null;
+    private _expBarLabel: Label | null = null;
 
     onLoad(): void {
         this.lockPlayfield();
@@ -175,6 +178,7 @@ export class RunDirector extends Component {
         this.wireGear();
         this.wireWeaponAttack();
         this.ensureWeaponCdSlot();
+        this.ensureExpBar();
         this.refreshHud();
         this.emitHeroBars();
         this.startRoom();
@@ -225,7 +229,7 @@ export class RunDirector extends Component {
         if (this._doorCooldown > 0) {
             this._doorCooldown = Math.max(0, this._doorCooldown - dt);
         }
-        if (this._roomBusy || this._bagOpen) {
+        if (this._roomBusy || this.isGamePaused) {
             return;
         }
         this.checkDoorEnter();
@@ -435,6 +439,86 @@ export class RunDirector extends Component {
         this._weaponCdSlot = WeaponCdSlotView.attachToCanvas(this.node, this._weaponAtk, src);
     }
 
+    /** 最底部一条细经验条（蓝/灰） */
+    private ensureExpBar(): void {
+        let root = this.node.getChildByName('ExpBar');
+        if (!root) {
+            root = new Node('ExpBar');
+            root.layer = this.node.layer;
+            this.node.addChild(root);
+        }
+        root.setPosition(0, -368, 0);
+        let ui = root.getComponent(UITransform);
+        if (!ui) ui = root.addComponent(UITransform);
+        ui.setContentSize(1334, 10);
+
+        const src =
+            this.doorLeft?.getComponent(Sprite) ??
+            this.heroNode?.getComponent(Sprite) ??
+            null;
+
+        let bg = root.getChildByName('Bg');
+        if (!bg) {
+            bg = new Node('Bg');
+            bg.layer = root.layer;
+            bg.addComponent(UITransform).setContentSize(1334, 8);
+            const bgSp = bg.addComponent(Sprite);
+            bgSp.sizeMode = Sprite.SizeMode.CUSTOM;
+            if (src?.spriteFrame) bgSp.spriteFrame = src.spriteFrame;
+            bgSp.color = new Color(70, 75, 85, 220);
+            root.addChild(bg);
+        }
+
+        let fill = root.getChildByName('Fill');
+        if (!fill) {
+            fill = new Node('Fill');
+            fill.layer = root.layer;
+            fill.addComponent(UITransform).setContentSize(0, 8);
+            const fillSp = fill.addComponent(Sprite);
+            fillSp.sizeMode = Sprite.SizeMode.CUSTOM;
+            if (src?.spriteFrame) fillSp.spriteFrame = src.spriteFrame;
+            fillSp.color = new Color(80, 160, 230, 255);
+            fill.setPosition(-667, 0, 0); // 左对齐锚点稍后改
+            const fui = fill.getComponent(UITransform)!;
+            fui.setAnchorPoint(0, 0.5);
+            fill.setPosition(-667, 0, 0);
+            root.addChild(fill);
+            this._expBarFill = fillSp;
+        } else {
+            this._expBarFill = fill.getComponent(Sprite);
+        }
+
+        let labN = root.getChildByName('Label');
+        if (!labN) {
+            labN = new Node('Label');
+            labN.layer = root.layer;
+            labN.addComponent(UITransform).setContentSize(200, 16);
+            const lab = labN.addComponent(Label);
+            lab.fontSize = 14;
+            lab.lineHeight = 16;
+            lab.color = Color.WHITE;
+            labN.setPosition(0, 14, 0);
+            root.addChild(labN);
+            this._expBarLabel = lab;
+        } else {
+            this._expBarLabel = labN.getComponent(Label);
+        }
+        root.setSiblingIndex(this.node.children.length - 1);
+        this.refreshExpBar();
+    }
+
+    private refreshExpBar(): void {
+        const progress = RunSession.expProgress;
+        const fillNode = this._expBarFill?.node;
+        if (fillNode) {
+            const ui = fillNode.getComponent(UITransform);
+            if (ui) ui.setContentSize(Math.max(2, 1334 * progress), 8);
+        }
+        if (this._expBarLabel) {
+            this._expBarLabel.string = `Lv.${RunSession.level}  ${RunSession.exp}/${RunSession.expToNext}`;
+        }
+    }
+
     private wireMotor(): void {
         if (!this.heroMotor) return;
         if (this.joystick) this.heroMotor.joystick = this.joystick;
@@ -446,10 +530,31 @@ export class RunDirector extends Component {
     }
 
     private wireGear(): void {
-        if (this.gearMenu && this.heroMotor) {
+        if (this.gearMenu) {
             this.gearMenu.heroMotor = this.heroMotor;
             this.gearMenu.mainMenuSceneName = this.mainMenuSceneName;
+            this.gearMenu.pauseHost = this;
         }
+    }
+
+    /** 统一暂停：背包/齿轮/设置等；停止局内更新与战斗组件 */
+    public setGamePaused(reason: string, paused: boolean): void {
+        if (paused) this._pauseReasons.add(reason);
+        else this._pauseReasons.delete(reason);
+        const isPaused = this._pauseReasons.size > 0;
+        if (this.heroMotor) this.heroMotor.enabled = !isPaused;
+        if (this._weaponAtk) this._weaponAtk.enabled = !isPaused;
+        if (this.enemyRoot?.isValid) {
+            for (const child of this.enemyRoot.children) {
+                const m = child.getComponent(EnemyMotor);
+                if (m) m.enabled = !isPaused;
+            }
+        }
+        this._bagOpen = this._pauseReasons.has('bag');
+    }
+
+    public get isGamePaused(): boolean {
+        return this._pauseReasons.size > 0;
     }
 
     private applySelectedHero(): void {
@@ -495,6 +600,7 @@ export class RunDirector extends Component {
         }
         if (this.goldLabel) this.goldLabel.string = `金 ${RunSession.gold}`;
         if (this.soulLabel) this.soulLabel.string = `魂 ${RunSession.souls}`;
+        this.refreshExpBar();
     }
 
     private emitHeroBars(): void {
@@ -743,12 +849,15 @@ export class RunDirector extends Component {
 
             const enemy = node.addComponent(EnemyView);
             enemy.nameLabel = lab;
+            const gold = 3 + Math.floor(Math.random() * 4); // 3~6
             enemy.setup({
                 monsterId: cfg.id,
                 displayName: cfg.displayName,
                 maxHp: Math.round(cfg.baseHp * coeff),
                 atk: Math.round(cfg.baseAtk * coeff),
                 moveSpeed: cfg.moveSpeed,
+                expReward: Math.round(cfg.baseExp * coeff),
+                goldReward: Math.round(gold * coeff),
                 onDead: (self) => this.onEnemyDead(self),
                 onDamaged: (amt, self) => this.spawnDamageFloatAtNode(self.node, amt),
             });
@@ -771,10 +880,16 @@ export class RunDirector extends Component {
         console.log('[RunDirector] 刷怪', count, 'alive=', this._aliveCount);
     }
 
-    private onEnemyDead(_e: EnemyView): void {
+    private onEnemyDead(e: EnemyView): void {
         this.syncAliveFromScene();
         this._heroRuntime?.onKill();
-        RunSession.addSouls(1);
+        // 小怪掉金币+经验，不掉魂（魂来自精英/Boss）
+        RunSession.addGold(e.goldReward);
+        const levels = RunSession.addExp(e.expReward);
+        if (levels > 0) {
+            this.setHint(`升级！当前 Lv.${RunSession.level}`);
+        }
+        this.spawnGoldFloat(e.goldReward);
         this.refreshHud();
         this.emitHeroBars();
         if (this._aliveCount <= 0) {
@@ -873,14 +988,26 @@ export class RunDirector extends Component {
     private toggleBag(): void {
         this.ensureBagOverlay();
         if (!this._bagOverlay) return;
-        this._bagOpen = !this._bagOpen;
-        this._bagOverlay.active = this._bagOpen;
-        if (this.heroMotor) {
-            this.heroMotor.enabled = !this._bagOpen;
+        const opening = !this._bagOverlay.active;
+        this._bagOverlay.active = opening;
+        this.setGamePaused('bag', opening);
+        if (opening) {
+            this.refreshBagContent();
         }
-        if (this._bagOpen) {
-            this.setHint('背包（占位）：装备/道具栏后续接入');
-        }
+    }
+
+    private refreshBagContent(): void {
+        const body = this._bagOverlay?.getChildByName('Panel')?.getChildByName('Body')?.getComponent(Label);
+        if (!body) return;
+        const weapon = this._weaponAtk?.displayName ?? '（无）';
+        body.string =
+            `【装备栏 · 最多 5】\n` +
+            `1. ${weapon}  ← 当前环绕武器\n` +
+            `2. （空）\n3. （空）\n4. （空）\n5. （空）\n\n` +
+            `【背包 · 20 格】\n` +
+            `暂无多余武器。击杀/商人/升级可获得。\n` +
+            `同名同品质可拖拽合成（后续）。\n\n` +
+            `金币 ${RunSession.gold}    魂 ${RunSession.souls}`;
     }
 
     private ensureBagOverlay(): void {
@@ -889,33 +1016,33 @@ export class RunDirector extends Component {
         }
         const root = new Node('BackpackOverlay');
         root.layer = this.node.layer;
-        const rootUi = root.addComponent(UITransform);
-        rootUi.setContentSize(1334, 750);
+        root.addComponent(UITransform).setContentSize(1334, 750);
+
+        const src =
+            this.doorLeft?.getComponent(Sprite) ??
+            this.heroNode?.getComponent(Sprite) ??
+            null;
 
         const dim = new Node('Dim');
         dim.layer = root.layer;
         dim.addComponent(UITransform).setContentSize(1334, 750);
         const dimSp = dim.addComponent(Sprite);
-        const src =
-            this.doorLeft?.getComponent(Sprite) ??
-            this.heroNode?.getComponent(Sprite) ??
-            null;
         if (src?.spriteFrame) {
             dimSp.spriteFrame = src.spriteFrame;
             dimSp.sizeMode = Sprite.SizeMode.CUSTOM;
         }
-        dimSp.color = new Color(0, 0, 0, 160);
+        dimSp.color = new Color(0, 0, 0, 170);
         root.addChild(dim);
 
         const panel = new Node('Panel');
         panel.layer = root.layer;
-        panel.addComponent(UITransform).setContentSize(520, 360);
+        panel.addComponent(UITransform).setContentSize(560, 420);
         const panelSp = panel.addComponent(Sprite);
         if (src?.spriteFrame) {
             panelSp.spriteFrame = src.spriteFrame;
             panelSp.sizeMode = Sprite.SizeMode.CUSTOM;
         }
-        panelSp.color = new Color(40, 36, 48, 245);
+        panelSp.color = new Color(36, 32, 44, 250);
         panel.setPosition(0, 20, 0);
         root.addChild(panel);
 
@@ -924,53 +1051,63 @@ export class RunDirector extends Component {
         title.addComponent(UITransform).setContentSize(400, 40);
         const titleLab = title.addComponent(Label);
         titleLab.string = '背 包';
-        titleLab.fontSize = 32;
+        titleLab.fontSize = 34;
         titleLab.lineHeight = 40;
         titleLab.color = Color.WHITE;
-        title.setPosition(0, 140, 0);
+        title.setPosition(0, 170, 0);
         panel.addChild(title);
 
         const body = new Node('Body');
         body.layer = root.layer;
-        body.addComponent(UITransform).setContentSize(460, 200);
+        body.addComponent(UITransform).setContentSize(500, 260);
         const bodyLab = body.addComponent(Label);
-        bodyLab.string = '装备栏 5 格 / 背包 20 格（占位）\n拖拽合成与拾取后续接入';
-        bodyLab.fontSize = 22;
-        bodyLab.lineHeight = 32;
-        bodyLab.color = new Color(220, 220, 220, 255);
+        bodyLab.fontSize = 20;
+        bodyLab.lineHeight = 28;
+        bodyLab.color = new Color(230, 230, 235, 255);
+        bodyLab.horizontalAlign = Label.HorizontalAlign.LEFT;
+        bodyLab.verticalAlign = Label.VerticalAlign.TOP;
         bodyLab.overflow = Label.Overflow.RESIZE_HEIGHT;
-        body.setPosition(0, 20, 0);
+        body.setPosition(0, 10, 0);
         panel.addChild(body);
+
+        const tip = new Node('Tip');
+        tip.layer = root.layer;
+        tip.addComponent(UITransform).setContentSize(500, 30);
+        const tipLab = tip.addComponent(Label);
+        tipLab.string = '说明：弹窗叠在本局画面上（不必另开场景）；打开时游戏暂停';
+        tipLab.fontSize = 16;
+        tipLab.lineHeight = 22;
+        tipLab.color = new Color(160, 160, 170, 255);
+        tip.setPosition(0, -150, 0);
+        panel.addChild(tip);
 
         const closeBtn = new Node('BtnClose');
         closeBtn.layer = root.layer;
-        closeBtn.addComponent(UITransform).setContentSize(120, 48);
+        closeBtn.addComponent(UITransform).setContentSize(140, 48);
         const closeSp = closeBtn.addComponent(Sprite);
         if (src?.spriteFrame) {
             closeSp.spriteFrame = src.spriteFrame;
             closeSp.sizeMode = Sprite.SizeMode.CUSTOM;
         }
-        closeSp.color = new Color(90, 70, 60, 255);
+        closeSp.color = new Color(100, 70, 60, 255);
         const closeLabN = new Node('Label');
         closeLabN.layer = root.layer;
-        closeLabN.addComponent(UITransform).setContentSize(100, 40);
+        closeLabN.addComponent(UITransform).setContentSize(120, 40);
         const closeLab = closeLabN.addComponent(Label);
         closeLab.string = '关闭';
         closeLab.fontSize = 24;
         closeLab.color = Color.WHITE;
         closeBtn.addChild(closeLabN);
-        closeBtn.setPosition(0, -140, 0);
+        closeBtn.setPosition(0, -180, 0);
         panel.addChild(closeBtn);
-        const btn = closeBtn.addComponent(Button);
+        closeBtn.addComponent(Button);
         closeBtn.on(Button.EventType.CLICK, () => {
-            if (this._bagOpen) this.toggleBag();
+            if (this._bagOverlay?.active) this.toggleBag();
         }, this);
-        void btn;
 
-        // 点遮罩也可关
         dim.addComponent(Button);
         dim.on(Button.EventType.CLICK, () => {
-            if (this._bagOpen) this.toggleBag();
+            if (this._bagOverlay?.active) this.toggleBag();
         }, this);
 
         root.active = false;

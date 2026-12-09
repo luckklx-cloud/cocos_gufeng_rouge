@@ -53,7 +53,7 @@ export class WeaponCdSlotView extends Component {
             return;
         }
         const rootUi = this.getComponent(UITransform) ?? this.addComponent(UITransform);
-        rootUi.setContentSize(96, 110);
+        rootUi.setContentSize(64, 78);
 
         const mkSprite = (name: string, w: number, h: number, color: Color, parent: Node) => {
             const n = new Node(name);
@@ -69,20 +69,20 @@ export class WeaponCdSlotView extends Component {
             return sp;
         };
 
-        this.frame = mkSprite('Frame', 88, 88, new Color(50, 45, 55, 230), this.node);
-        this.icon = mkSprite('Icon', 56, 56, new Color(255, 200, 60, 255), this.node);
-        this.cdMask = mkSprite('CdMask', 84, 84, new Color(20, 20, 20, 170), this.node);
+        this.frame = mkSprite('Frame', 56, 56, new Color(50, 45, 55, 230), this.node);
+        this.icon = mkSprite('Icon', 34, 34, new Color(255, 200, 60, 255), this.node);
+        this.cdMask = mkSprite('CdMask', 54, 54, new Color(20, 20, 20, 170), this.node);
         this.setupCdMaskType();
 
         const nameN = new Node('Name');
         nameN.layer = this.node.layer;
         nameN.addComponent(UITransform).setContentSize(100, 24);
         const lab = nameN.addComponent(Label);
-        lab.fontSize = 18;
+        lab.fontSize = 14;
         lab.lineHeight = 22;
         lab.color = Color.WHITE;
         lab.string = '';
-        nameN.setPosition(0, -58, 0);
+        nameN.setPosition(0, -40, 0);
         this.node.addChild(nameN);
         this.nameLabel = lab;
 
@@ -90,7 +90,7 @@ export class WeaponCdSlotView extends Component {
         cdN.layer = this.node.layer;
         cdN.addComponent(UITransform).setContentSize(80, 24);
         const cdLab = cdN.addComponent(Label);
-        cdLab.fontSize = 16;
+        cdLab.fontSize = 12;
         cdLab.lineHeight = 20;
         cdLab.color = Color.WHITE;
         cdLab.string = '';
@@ -156,9 +156,9 @@ export class WeaponCdSlotView extends Component {
             view = node.addComponent(WeaponCdSlotView);
         }
         const ui = node.getComponent(UITransform) ?? node.addComponent(UITransform);
-        ui.setContentSize(96, 110);
+        ui.setContentSize(64, 78);
         // 底部居中：相对 Canvas 中心
-        node.setPosition(0, -320, 0);
+        node.setPosition(0, -300, 0);
         view.bindWeapon(atk, spriteSrc);
         node.setSiblingIndex(canvas.children.length - 1);
         return view;
