@@ -175,7 +175,8 @@ export class RunDirector extends Component {
     private _upgradeMods: RunUpgradeMods = UpgradePickLogic.createMods();
     private _upgradeChoices: RolledUpgradeCard[] = [];
     private _upgradeQueue = 0;
-    private _pendingRoomClear = false;
+    /** 仅 Boss 房清空后待确认进下一关 */
+    private _pendingBossClear = false;
     private _backpack: BackpackLogic = new BackpackLogic(20, 5);
     private _heroSpriteFrame: SpriteFrame | null = null;
 
@@ -896,14 +897,21 @@ export class RunDirector extends Component {
         }
     }
 
-    /** 清房：先排队升级三选一，再弹「房间完成」确认后进下一房/关 */
+    /**
+     * 清房：普通房只开门（可走门进出，不弹「房间完成」）；
+     * Boss 房则在升级选完后弹通关确认，再进下一关。
+     */
     private onCombatRoomCleared(): void {
-        RunSession.floor.markCurrentCleared();
+        const floor = RunSession.floor;
+        const isBoss = floor.isCurrentBoss();
+        floor.markCurrentCleared();
         this.applyDoorVisibility(true);
-        this._pendingRoomClear = true;
         this.tryShowUpgradePick();
-        if (this._upgradeQueue <= 0) {
-            this.showRoomClearConfirm();
+        if (isBoss) {
+            this._pendingBossClear = true;
+            if (this._upgradeQueue <= 0) {
+                this.showBossClearConfirm();
+            }
         }
     }
 
@@ -922,7 +930,12 @@ export class RunDirector extends Component {
         );
         this.setGamePaused('upgrade', true);
         this._upgradePanel?.show(
-            this._upgradeChoices.map((c) => c.title),
+            this._upgradeChoices.map((c) => ({
+                rarity: c.rarity,
+                rarityText: c.rarityText,
+                title: c.title,
+                desc: c.desc,
+            })),
             (index) => this.onUpgradePicked(index),
         );
     }
@@ -946,67 +959,39 @@ export class RunDirector extends Component {
             return;
         }
         this.setGamePaused('upgrade', false);
-        if (this._pendingRoomClear) {
-            this.showRoomClearConfirm();
+        if (this._pendingBossClear) {
+            this.showBossClearConfirm();
         }
     }
 
-    private showRoomClearConfirm(): void {
-        if (!this._pendingRoomClear) return;
+    private showBossClearConfirm(): void {
+        if (!this._pendingBossClear) return;
         if (this._roomClearPopup?.isOpen) return;
-        const floor = RunSession.ensureFloor();
-        const stageDone = floor.allCleared();
-        const title = stageDone ? '本关完成' : '房间完成';
-        const body = stageDone
-            ? `第${RunSession.stage}关已通关。确认后进入下一关。`
-            : `本房间已清空（${floor.clearedCount()}/${floor.roomTotal}）。确认后进入下一房间。`;
-        this.setGamePaused('room_clear', true);
+        const title = RunSession.stage >= 5 ? '最终 Boss 击败' : 'Boss 已击败';
+        const body =
+            RunSession.stage >= 5
+                ? `第${RunSession.stage}关 Boss 已打倒。确认后结束本局（结局流程后续接入）。`
+                : `第${RunSession.stage}关 Boss 已打倒。确认后进入下一关。`;
+        this.setGamePaused('boss_clear', true);
         this._roomClearPopup?.show(title, body, '继续', () => {
-            this._pendingRoomClear = false;
-            this.setGamePaused('room_clear', false);
-            this.advanceAfterRoomClear();
+            this._pendingBossClear = false;
+            this.setGamePaused('boss_clear', false);
+            this.advanceAfterBossClear();
         });
     }
 
-    /** 确认后自动进入邻房；整关清空则进下一关 */
-    private advanceAfterRoomClear(): void {
-        const floor = RunSession.ensureFloor();
-        if (floor.allCleared()) {
-            if (RunSession.stage >= 5) {
-                this.setHint('已通关全部关卡（结局流程后续接入）');
-                this._roomBusy = true;
-                this.scheduleOnce(() => director.loadScene(this.mainMenuSceneName), 1.2);
-                return;
-            }
-            const dir: DoorDir = floor.doorDirs()[0] ?? 'right';
-            if (floor.current.links[dir]) {
-                this.enterNextRoom(dir);
-            } else {
-                RunSession.forceNextStage('left');
-                this._roomBusy = false;
-                this.startRoom();
-            }
-            this.setHint(`进入第${RunSession.stage}关`);
+    /** Boss 通关确认后进入下一关 */
+    private advanceAfterBossClear(): void {
+        if (RunSession.stage >= 5) {
+            this.setHint('已通关全部关卡（结局流程后续接入）');
+            this._roomBusy = true;
+            this.scheduleOnce(() => director.loadScene(this.mainMenuSceneName), 1.2);
             return;
         }
-        const dirs = floor.doorDirs();
-        // 优先未清邻房
-        let chosen: DoorDir | null = null;
-        for (const d of dirs) {
-            const key = floor.current.links[d];
-            if (!key) continue;
-            const room = floor.rooms.get(key);
-            if (room && !room.cleared) {
-                chosen = d;
-                break;
-            }
-        }
-        if (!chosen) chosen = dirs[0] ?? null;
-        if (!chosen) {
-            this.setHint('没有可进入的房间');
-            return;
-        }
-        this.enterNextRoom(chosen);
+        RunSession.forceNextStage('left');
+        this._roomBusy = false;
+        this.startRoom();
+        this.setHint(`进入第${RunSession.stage}关`);
     }
 
     private showFailPopup(): void {
@@ -1072,8 +1057,8 @@ export class RunDirector extends Component {
 
     private checkDoorEnter(): void {
         if (!this.heroNode) return;
-        // 清房后需先确认弹窗，再进下一房（禁止直接蹭门跳过）
-        if (this._pendingRoomClear) return;
+        // Boss 通关确认中禁止蹭门；普通房清完可正常走门
+        if (this._pendingBossClear) return;
         // Hero 与 Room 同在 GameLayer 且原点一致：用本地坐标比世界坐标更稳
         this.heroNode.getPosition(this._heroPos);
         const enterR = Math.max(100, this.doorEnterDistance);

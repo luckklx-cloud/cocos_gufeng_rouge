@@ -5,8 +5,12 @@ export interface RolledUpgradeCard {
     def: UpgradeCardDef;
     rarity: UpgradeRarity;
     value: number;
-    /** 展示用：名称 + 稀有度 + 简述 */
+    /** 展示用稀有度字 */
+    rarityText: string;
+    /** 卡名 */
     title: string;
+    /** 效果简述 */
+    desc: string;
 }
 
 /** 局内升级加成（由选卡累加；表现层读取） */
@@ -201,13 +205,15 @@ export class UpgradePickLogic {
         const tag = cfg.rarityLabels[rarity] ?? rarity;
         const shown =
             def.effect.includes('Pct') || def.effect.includes('pct')
-                ? `${def.desc}+${Math.round(value * 100)}%`
-                : `${def.desc}+${value}`;
+                ? `${def.desc} +${Math.round(value * 100)}%`
+                : `${def.desc} +${value}`;
         return {
             def,
             rarity,
             value,
-            title: `【${tag}】${def.name}\n${shown}`,
+            rarityText: tag,
+            title: def.name,
+            desc: shown,
         };
     }
 }

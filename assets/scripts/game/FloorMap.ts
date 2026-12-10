@@ -1,6 +1,9 @@
 /** 房间门方向 */
 export type DoorDir = 'left' | 'right' | 'up' | 'down';
 
+/** 房间类型（draft-difficulty-rooms：距出生最远 = Boss） */
+export type RoomKind = 'combat' | 'boss';
+
 export interface FloorRoom {
     id: number;
     x: number;
@@ -9,6 +12,7 @@ export interface FloorRoom {
     links: Partial<Record<DoorDir, string>>;
     cleared: boolean;
     visited: boolean;
+    kind: RoomKind;
 }
 
 function keyOf(x: number, y: number): string {
@@ -50,6 +54,7 @@ export class FloorMap {
             links: {},
             cleared: false,
             visited: true,
+            kind: 'combat',
         };
         map.rooms.set(keyOf(0, 0), start);
         map.currentKey = keyOf(0, 0);
@@ -80,6 +85,7 @@ export class FloorMap {
                     links: {},
                     cleared: false,
                     visited: false,
+                    kind: 'combat',
                 };
                 map.rooms.set(nk, room);
                 base.links[dir] = nk;
@@ -92,7 +98,34 @@ export class FloorMap {
                 continue;
             }
         }
+        // 距出生曼哈顿距离最远的一房标为 Boss（并列取 id 最大）
+        let best: FloorRoom | null = null;
+        let bestScore = -1;
+        for (const r of map.rooms.values()) {
+            if (r.id === 0) continue;
+            const score = Math.abs(r.x) + Math.abs(r.y);
+            if (score > bestScore || (score === bestScore && (!best || r.id > best.id))) {
+                bestScore = score;
+                best = r;
+            }
+        }
+        if (best) {
+            best.kind = 'boss';
+        } else if (map.rooms.size > 1) {
+            // 保底：非出生房里 id 最大者
+            let fallback: FloorRoom | null = null;
+            for (const r of map.rooms.values()) {
+                if (r.id === 0) continue;
+                if (!fallback || r.id > fallback.id) fallback = r;
+            }
+            if (fallback) fallback.kind = 'boss';
+        }
         return map;
+    }
+
+    /** 当前是否 Boss 房 */
+    isCurrentBoss(): boolean {
+        return this.current.kind === 'boss';
     }
 
     get current(): FloorRoom {
