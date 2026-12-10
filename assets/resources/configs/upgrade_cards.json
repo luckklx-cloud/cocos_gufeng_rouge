@@ -1,0 +1,83 @@
+{
+  "specialtyWeight": 0.4,
+  "rarityWeights": { "fan": 0.6, "liang": 0.3, "qi": 0.1 },
+  "rarityLabels": { "fan": "凡", "liang": "良", "qi": "奇" },
+  "common": [
+    {
+      "id": "C-DMG",
+      "name": "锋刃",
+      "pool": "attack",
+      "damage": true,
+      "desc": "武器伤害",
+      "values": { "fan": 0.06, "liang": 0.1, "qi": 0.15 },
+      "effect": "weaponDamagePct"
+    },
+    {
+      "id": "C-ASPD",
+      "name": "疾攻",
+      "pool": "attack",
+      "damage": false,
+      "desc": "攻速",
+      "values": { "fan": 0.05, "liang": 0.08, "qi": 0.12 },
+      "effect": "attackSpeedPct"
+    },
+    {
+      "id": "C-HP",
+      "name": "固本",
+      "pool": "survive",
+      "damage": false,
+      "desc": "最大生命",
+      "values": { "fan": 4, "liang": 7, "qi": 11 },
+      "effect": "maxHpFlat"
+    },
+    {
+      "id": "C-DR",
+      "name": "护体",
+      "pool": "survive",
+      "damage": false,
+      "desc": "常驻减伤",
+      "values": { "fan": 0.03, "liang": 0.05, "qi": 0.08 },
+      "effect": "damageReducePct"
+    },
+    {
+      "id": "C-QI",
+      "name": "吐纳",
+      "pool": "qi",
+      "damage": false,
+      "desc": "获气效率",
+      "values": { "fan": 0.08, "liang": 0.12, "qi": 0.18 },
+      "effect": "qiGainPct"
+    },
+    {
+      "id": "C-GOLD",
+      "name": "觅金",
+      "pool": "gold",
+      "damage": false,
+      "desc": "掉金",
+      "values": { "fan": 0.08, "liang": 0.12, "qi": 0.2 },
+      "effect": "goldDropPct"
+    }
+  ],
+  "specialty": {
+    "zheng_hang": [
+      { "id": "W-CH-1", "name": "加长冲锋", "damage": false, "desc": "冲锋距离+", "values": { "fan": 0.1, "liang": 0.14, "qi": 0.18 }, "effect": "chargeDistPct" },
+      { "id": "W-CH-2", "name": "撞伤", "damage": true, "desc": "冲锋碰撞伤害+", "values": { "fan": 0.1, "liang": 0.14, "qi": 0.18 }, "effect": "chargeDamagePct" },
+      { "id": "W-CH-3", "name": "猛撞", "damage": false, "desc": "击退距离+", "values": { "fan": 0.1, "liang": 0.14, "qi": 0.18 }, "effect": "chargeKnockPct" },
+      { "id": "W-TW-1", "name": "厚壁", "damage": false, "desc": "铁壁减伤+", "values": { "fan": 0.05, "liang": 0.08, "qi": 0.1 }, "effect": "ironWallReducePct" },
+      { "id": "W-TW-2", "name": "反震", "damage": true, "desc": "铁壁反弹+", "values": { "fan": 0.05, "liang": 0.08, "qi": 0.1 }, "effect": "ironWallReflectPct" },
+      { "id": "W-TW-3", "name": "久御", "damage": false, "desc": "铁壁持续+", "values": { "fan": 0.4, "liang": 0.6, "qi": 0.8 }, "effect": "ironWallDuration" }
+    ],
+    "su_mo": [
+      { "id": "A-BL-1", "name": "扩阵", "damage": false, "desc": "飞星范围+", "values": { "fan": 0.1, "liang": 0.14, "qi": 0.18 }, "effect": "bladeRangePct" },
+      { "id": "A-BL-2", "name": "利刃", "damage": true, "desc": "飞星伤害+", "values": { "fan": 0.1, "liang": 0.14, "qi": 0.18 }, "effect": "bladeDamagePct" },
+      { "id": "A-SH-1", "name": "远影", "damage": false, "desc": "影遁距离+", "values": { "fan": 0.1, "liang": 0.14, "qi": 0.18 }, "effect": "shadowDistPct" },
+      { "id": "A-SH-2", "name": "疾影", "damage": false, "desc": "影遁CD-", "values": { "fan": 0.08, "liang": 0.12, "qi": 0.16 }, "effect": "shadowCdReducePct" }
+    ],
+    "gu_wu_wang": [
+      { "id": "M-TH-1", "name": "天罚", "damage": true, "desc": "雷阵伤害+", "values": { "fan": 0.1, "liang": 0.14, "qi": 0.18 }, "effect": "thunderPct" },
+      { "id": "M-TH-2", "name": "久雷", "damage": false, "desc": "雷阵持续+", "values": { "fan": 0.4, "liang": 0.6, "qi": 0.8 }, "effect": "thunderDuration" },
+      { "id": "M-TH-3", "name": "扩雷", "damage": false, "desc": "雷阵半径+", "values": { "fan": 0.1, "liang": 0.14, "qi": 0.18 }, "effect": "thunderRangePct" },
+      { "id": "M-SH-1", "name": "厚气", "damage": false, "desc": "气盾吸收+", "values": { "fan": 4, "liang": 6, "qi": 8 }, "effect": "qiShieldFlat" }
+    ]
+  }
+}

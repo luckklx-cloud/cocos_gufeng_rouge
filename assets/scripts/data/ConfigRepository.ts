@@ -5,6 +5,7 @@ import type {
     HeroesFile,
     MonsterConfig,
     MonstersFile,
+    UpgradeCardsFile,
 } from './ConfigTypes';
 
 /**
@@ -18,6 +19,7 @@ export class ConfigRepository {
     private static _stageCoeffs: number[] = [1];
     private static _spawnRange = { min: 3, max: 5 };
     private static _gameConst: GameConstConfig | null = null;
+    private static _upgradeCards: UpgradeCardsFile | null = null;
     private static _loaded = false;
 
     static get isLoaded(): boolean {
@@ -29,7 +31,7 @@ export class ConfigRepository {
      * 建议在启动场景调用，完成后再进主界面。
      */
     static preload(onComplete: (ok: boolean) => void): void {
-        let pending = 3;
+        let pending = 4;
         let okAll = true;
 
         const done = (ok: boolean) => {
@@ -83,6 +85,17 @@ export class ConfigRepository {
             this._spawnRange = data.spawnPerCombatRoom ?? { min: 3, max: 5 };
             done(true);
         });
+
+        resources.load('configs/upgrade_cards', JsonAsset, (err, asset) => {
+            if (err || !asset) {
+                console.warn('[ConfigRepository] 加载 upgrade_cards 失败，将用逻辑层兜底', err);
+                this._upgradeCards = null;
+                done(true); // 升级卡允许兜底，不阻断开局
+                return;
+            }
+            this._upgradeCards = asset.json as UpgradeCardsFile;
+            done(true);
+        });
     }
 
     static getHero(heroId: string): HeroConfig {
@@ -124,5 +137,10 @@ export class ConfigRepository {
 
     static getSpawnRange(): { min: number; max: number } {
         return { ...this._spawnRange };
+    }
+
+    /** 升级三选一卡池；未加载时返回 null（逻辑层有兜底） */
+    static getUpgradeCards(): UpgradeCardsFile | null {
+        return this._upgradeCards;
     }
 }

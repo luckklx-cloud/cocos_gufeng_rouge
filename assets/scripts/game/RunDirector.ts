@@ -31,10 +31,15 @@ import { VirtualJoystickView } from '../view/ui/VirtualJoystickView';
 import { SkillButtonsView } from '../view/ui/SkillButtonsView';
 import { GearMenuView } from '../view/ui/GearMenuView';
 import { HudView } from '../view/ui/HudView';
+import { UpgradePickPanelView } from '../view/ui/UpgradePickPanelView';
+import { BackpackPanelView } from '../view/ui/BackpackPanelView';
+import { ConfirmPopupView } from '../view/ui/ConfirmPopupView';
 import { HeroView } from '../view/combat/HeroView';
 import { EnemyView } from '../view/combat/EnemyView';
 import { EnemyMotor } from '../view/combat/EnemyMotor';
 import type { HeroConfig, MonsterConfig } from '../data/ConfigTypes';
+import { UpgradePickLogic, type RolledUpgradeCard, type RunUpgradeMods } from '../logic/UpgradePickLogic';
+import { BackpackLogic } from '../logic/BackpackLogic';
 
 const { ccclass, property } = _decorator;
 
@@ -155,7 +160,7 @@ export class RunDirector extends Component {
     /** 本房激活的出口方向（清房后可进） */
     private _activeDoors: DoorDir[] = ['left', 'right'];
     private readonly _doorNodes: Partial<Record<DoorDir, Node>> = {};
-    private _bagOverlay: Node | null = null;
+    private _bagView: BackpackPanelView | null = null;
     private _bagOpen = false;
     private _toastNode: Node | null = null;
     private _toastLabel: Label | null = null;
@@ -164,6 +169,15 @@ export class RunDirector extends Component {
     private _weaponCdSlot: WeaponCdSlotView | null = null;
     private readonly _pauseReasons = new Set<string>();
     private _expBarView: ExpBarView | null = null;
+    private _upgradePanel: UpgradePickPanelView | null = null;
+    private _roomClearPopup: ConfirmPopupView | null = null;
+    private _failPopup: ConfirmPopupView | null = null;
+    private _upgradeMods: RunUpgradeMods = UpgradePickLogic.createMods();
+    private _upgradeChoices: RolledUpgradeCard[] = [];
+    private _upgradeQueue = 0;
+    private _pendingRoomClear = false;
+    private _backpack: BackpackLogic = new BackpackLogic(20, 5);
+    private _heroSpriteFrame: SpriteFrame | null = null;
 
     onLoad(): void {
         this.lockPlayfield();
@@ -177,8 +191,10 @@ export class RunDirector extends Component {
         this.wireMotor();
         this.wireGear();
         this.wireWeaponAttack();
+        this.initBackpack();
         this.ensureWeaponCdSlot();
         this.ensureExpBar();
+        this.ensureUiPanels();
         this.refreshHud();
         this.emitHeroBars();
         this.startRoom();
@@ -388,9 +404,33 @@ export class RunDirector extends Component {
             };
         }
         this._heroRuntime = new HeroRuntimeState(cfg);
+        this._heroRuntime.bindMods(this._upgradeMods);
         if (!this.hudView) {
             this.hudView = this.node.getComponentInChildren(HudView);
         }
+    }
+
+    private initBackpack(): void {
+        const cap = ConfigRepository.isLoaded
+            ? ConfigRepository.getGameConst().backpackCapacity
+            : 20;
+        const slots = ConfigRepository.isLoaded
+            ? ConfigRepository.getGameConst().maxEquippedWeapons
+            : 5;
+        this._backpack = new BackpackLogic(cap, slots);
+        const name = this._weaponAtk?.displayName ?? '开山斧';
+        this._backpack.equipStarter({
+            id: 'starter',
+            displayName: name,
+            quality: 'fan',
+        });
+    }
+
+    private ensureUiPanels(): void {
+        this._upgradePanel = UpgradePickPanelView.attachToCanvas(this.node);
+        this._bagView = BackpackPanelView.attachToCanvas(this.node);
+        this._roomClearPopup = ConfirmPopupView.attachToCanvas(this.node, 'RoomClearPopup');
+        this._failPopup = ConfirmPopupView.attachToCanvas(this.node, 'FailPopup');
     }
 
     private bindButtons(): void {
@@ -428,6 +468,7 @@ export class RunDirector extends Component {
             },
             spriteSrc,
         );
+        atk.applyUpgradeMods(this._upgradeMods.weaponDamagePct, this._upgradeMods.attackSpeedPct);
         this._weaponAtk = atk;
     }
 
@@ -523,6 +564,7 @@ export class RunDirector extends Component {
                 console.warn('[RunDirector] 英雄贴图加载失败', heroId, err);
                 return;
             }
+            this._heroSpriteFrame = sf;
             const heroView = this.heroNode.getComponent(HeroView);
             if (heroView) {
                 heroView.applySpriteFrame(sf);
@@ -548,7 +590,7 @@ export class RunDirector extends Component {
     private emitHeroBars(): void {
         const rt = this._heroRuntime;
         if (!rt) return;
-        const hpPayload = { current: Math.ceil(rt.hp), max: rt.config.maxHp };
+        const hpPayload = { current: Math.ceil(rt.hp), max: rt.maxHp };
         const qiPayload = { current: Math.ceil(rt.qi), max: rt.config.qiMax };
         const hudNode = this.hudView?.node;
         if (hudNode?.isValid) {
@@ -736,9 +778,7 @@ export class RunDirector extends Component {
             source.takeDamage(result.reflect);
         }
         if (result.dead) {
-            this.setHint('你已倒下…（回主界面）');
-            this._roomBusy = true;
-            this.scheduleOnce(() => director.loadScene(this.mainMenuSceneName), 1.2);
+            this.showFailPopup();
         }
     }
 
@@ -795,6 +835,7 @@ export class RunDirector extends Component {
             const enemy = node.addComponent(EnemyView);
             enemy.nameLabel = lab;
             const gold = 3 + Math.floor(Math.random() * 4); // 3~6
+            const goldMul = 1 + this._upgradeMods.goldDropPct;
             enemy.setup({
                 monsterId: cfg.id,
                 displayName: cfg.displayName,
@@ -803,7 +844,7 @@ export class RunDirector extends Component {
                 moveSpeed: cfg.moveSpeed,
                 // draft-monsters：基准经验 × 关卡系数
                 expReward: Math.max(1, Math.round((Number(cfg.baseExp) || 6) * coeff)),
-                goldReward: Math.max(1, Math.round(gold * coeff)),
+                goldReward: Math.max(1, Math.round(gold * coeff * goldMul)),
                 onDead: (self) => this.onEnemyDead(self),
                 onDamaged: (amt, self) => this.spawnDamageFloatAtNode(self.node, amt),
             });
@@ -838,17 +879,148 @@ export class RunDirector extends Component {
         this.syncAliveFromScene();
         this._heroRuntime?.onKill();
         RunSession.addGold(gold);
-        RunSession.addExp(exp);
+        const levels = RunSession.addExp(exp);
         // 先刷新 HUD/经验条，再飘字（避免飘字异常打断经验显示）
         this.refreshHud();
         this.refreshExpBar();
         this.emitHeroBars();
         this.spawnGoldFloat(gold);
         this.spawnExpFloat(exp);
-        if (this._aliveCount <= 0) {
-            RunSession.floor.markCurrentCleared();
-            this.applyDoorVisibility(true);
+        if (levels > 0) {
+            this._upgradeQueue += levels;
         }
+        if (this._aliveCount <= 0) {
+            this.onCombatRoomCleared();
+        } else {
+            this.tryShowUpgradePick();
+        }
+    }
+
+    /** 清房：先排队升级三选一，再弹「房间完成」确认后进下一房/关 */
+    private onCombatRoomCleared(): void {
+        RunSession.floor.markCurrentCleared();
+        this.applyDoorVisibility(true);
+        this._pendingRoomClear = true;
+        this.tryShowUpgradePick();
+        if (this._upgradeQueue <= 0) {
+            this.showRoomClearConfirm();
+        }
+    }
+
+    private tryShowUpgradePick(): void {
+        if (this._upgradeQueue <= 0) return;
+        if (this._upgradePanel?.isOpen) return;
+        if (this._failPopup?.isOpen) return;
+        const maxStacks = ConfigRepository.isLoaded
+            ? ConfigRepository.getGameConst().damageCardMaxStacks
+            : 3;
+        this._upgradeChoices = UpgradePickLogic.rollThree(
+            RunSession.selectedHeroId,
+            this._upgradeMods,
+            ConfigRepository.getUpgradeCards(),
+            maxStacks,
+        );
+        this.setGamePaused('upgrade', true);
+        this._upgradePanel?.show(
+            this._upgradeChoices.map((c) => c.title),
+            (index) => this.onUpgradePicked(index),
+        );
+    }
+
+    private onUpgradePicked(index: number): void {
+        const card = this._upgradeChoices[index] ?? this._upgradeChoices[0];
+        if (card) {
+            UpgradePickLogic.apply(card, this._upgradeMods);
+            this._heroRuntime?.syncFromMods();
+            this._weaponAtk?.applyUpgradeMods(
+                this._upgradeMods.weaponDamagePct,
+                this._upgradeMods.attackSpeedPct,
+            );
+            this.emitHeroBars();
+            this.setHint(`获得：${card.def.name}`);
+        }
+        this._upgradeQueue = Math.max(0, this._upgradeQueue - 1);
+        this._upgradeChoices = [];
+        if (this._upgradeQueue > 0) {
+            this.tryShowUpgradePick();
+            return;
+        }
+        this.setGamePaused('upgrade', false);
+        if (this._pendingRoomClear) {
+            this.showRoomClearConfirm();
+        }
+    }
+
+    private showRoomClearConfirm(): void {
+        if (!this._pendingRoomClear) return;
+        if (this._roomClearPopup?.isOpen) return;
+        const floor = RunSession.ensureFloor();
+        const stageDone = floor.allCleared();
+        const title = stageDone ? '本关完成' : '房间完成';
+        const body = stageDone
+            ? `第${RunSession.stage}关已通关。确认后进入下一关。`
+            : `本房间已清空（${floor.clearedCount()}/${floor.roomTotal}）。确认后进入下一房间。`;
+        this.setGamePaused('room_clear', true);
+        this._roomClearPopup?.show(title, body, '继续', () => {
+            this._pendingRoomClear = false;
+            this.setGamePaused('room_clear', false);
+            this.advanceAfterRoomClear();
+        });
+    }
+
+    /** 确认后自动进入邻房；整关清空则进下一关 */
+    private advanceAfterRoomClear(): void {
+        const floor = RunSession.ensureFloor();
+        if (floor.allCleared()) {
+            if (RunSession.stage >= 5) {
+                this.setHint('已通关全部关卡（结局流程后续接入）');
+                this._roomBusy = true;
+                this.scheduleOnce(() => director.loadScene(this.mainMenuSceneName), 1.2);
+                return;
+            }
+            const dir: DoorDir = floor.doorDirs()[0] ?? 'right';
+            if (floor.current.links[dir]) {
+                this.enterNextRoom(dir);
+            } else {
+                RunSession.forceNextStage('left');
+                this._roomBusy = false;
+                this.startRoom();
+            }
+            this.setHint(`进入第${RunSession.stage}关`);
+            return;
+        }
+        const dirs = floor.doorDirs();
+        // 优先未清邻房
+        let chosen: DoorDir | null = null;
+        for (const d of dirs) {
+            const key = floor.current.links[d];
+            if (!key) continue;
+            const room = floor.rooms.get(key);
+            if (room && !room.cleared) {
+                chosen = d;
+                break;
+            }
+        }
+        if (!chosen) chosen = dirs[0] ?? null;
+        if (!chosen) {
+            this.setHint('没有可进入的房间');
+            return;
+        }
+        this.enterNextRoom(chosen);
+    }
+
+    private showFailPopup(): void {
+        this._roomBusy = true;
+        this.setGamePaused('fail', true);
+        this._failPopup?.show(
+            '游戏失败',
+            '角色已倒下。本局结束（魂保留规则后续接入）。',
+            '返回主界面',
+            () => {
+                this.setGamePaused('fail', false);
+                director.loadScene(this.mainMenuSceneName);
+            },
+        );
     }
 
     private spawnGoldFloat(amount: number): void {
@@ -900,6 +1072,8 @@ export class RunDirector extends Component {
 
     private checkDoorEnter(): void {
         if (!this.heroNode) return;
+        // 清房后需先确认弹窗，再进下一房（禁止直接蹭门跳过）
+        if (this._pendingRoomClear) return;
         // Hero 与 Room 同在 GameLayer 且原点一致：用本地坐标比世界坐标更稳
         this.heroNode.getPosition(this._heroPos);
         const enterR = Math.max(100, this.doorEnterDistance);
@@ -967,118 +1141,20 @@ export class RunDirector extends Component {
     }
 
     private toggleBag(): void {
-        this.ensureBagOverlay();
-        if (!this._bagOverlay) return;
-        const opening = !this._bagOverlay.active;
-        this._bagOverlay.active = opening;
-        this.setGamePaused('bag', opening);
-        if (opening) {
-            this.refreshBagContent();
+        if (!this._bagView) {
+            this._bagView = BackpackPanelView.attachToCanvas(this.node);
         }
-    }
-
-    private refreshBagContent(): void {
-        const body = this._bagOverlay?.getChildByName('Panel')?.getChildByName('Body')?.getComponent(Label);
-        if (!body) return;
-        const weapon = this._weaponAtk?.displayName ?? '无';
-        body.string = `装备：${weapon}\n\n背包：空\n\n金币：${RunSession.gold}`;
-    }
-
-    private ensureBagOverlay(): void {
-        if (this._bagOverlay?.isValid) {
+        if (this._bagView.isOpen) {
+            this._bagView.close();
             return;
         }
-        const root = new Node('BackpackOverlay');
-        root.layer = this.node.layer;
-        root.addComponent(UITransform).setContentSize(1334, 750);
-
-        const src =
-            this.doorLeft?.getComponent(Sprite) ??
-            this.heroNode?.getComponent(Sprite) ??
-            null;
-
-        // 黑色半透明背景（整屏）
-        const dim = new Node('Dim');
-        dim.layer = root.layer;
-        dim.addComponent(UITransform).setContentSize(1334, 750);
-        const dimSp = dim.addComponent(Sprite);
-        if (src?.spriteFrame) {
-            dimSp.spriteFrame = src.spriteFrame;
-            dimSp.sizeMode = Sprite.SizeMode.CUSTOM;
-        }
-        dimSp.color = new Color(0, 0, 0, 200);
-        root.addChild(dim);
-
-        // 内容面板：浅色底 + 深色字，保证可读
-        const panel = new Node('Panel');
-        panel.layer = root.layer;
-        panel.addComponent(UITransform).setContentSize(420, 280);
-        const panelSp = panel.addComponent(Sprite);
-        if (src?.spriteFrame) {
-            panelSp.spriteFrame = src.spriteFrame;
-            panelSp.sizeMode = Sprite.SizeMode.CUSTOM;
-        }
-        panelSp.color = new Color(245, 245, 248, 255);
-        panel.setPosition(0, 20, 0);
-        root.addChild(panel);
-
-        const title = new Node('Title');
-        title.layer = root.layer;
-        title.addComponent(UITransform).setContentSize(300, 36);
-        const titleLab = title.addComponent(Label);
-        titleLab.string = '背包';
-        titleLab.fontSize = 28;
-        titleLab.lineHeight = 36;
-        titleLab.color = new Color(30, 30, 35, 255);
-        title.setPosition(0, 100, 0);
-        panel.addChild(title);
-
-        const body = new Node('Body');
-        body.layer = root.layer;
-        body.addComponent(UITransform).setContentSize(360, 140);
-        const bodyLab = body.addComponent(Label);
-        bodyLab.fontSize = 22;
-        bodyLab.lineHeight = 34;
-        bodyLab.color = new Color(30, 30, 35, 255);
-        bodyLab.horizontalAlign = Label.HorizontalAlign.CENTER;
-        bodyLab.verticalAlign = Label.VerticalAlign.CENTER;
-        bodyLab.overflow = Label.Overflow.NONE;
-        body.setPosition(0, 10, 0);
-        panel.addChild(body);
-
-        const closeBtn = new Node('BtnClose');
-        closeBtn.layer = root.layer;
-        closeBtn.addComponent(UITransform).setContentSize(120, 44);
-        const closeSp = closeBtn.addComponent(Sprite);
-        if (src?.spriteFrame) {
-            closeSp.spriteFrame = src.spriteFrame;
-            closeSp.sizeMode = Sprite.SizeMode.CUSTOM;
-        }
-        closeSp.color = new Color(60, 60, 70, 255);
-        const closeLabN = new Node('Label');
-        closeLabN.layer = root.layer;
-        closeLabN.addComponent(UITransform).setContentSize(100, 36);
-        const closeLab = closeLabN.addComponent(Label);
-        closeLab.string = '关闭';
-        closeLab.fontSize = 22;
-        closeLab.color = Color.WHITE;
-        closeBtn.addChild(closeLabN);
-        closeBtn.setPosition(0, -100, 0);
-        panel.addChild(closeBtn);
-        closeBtn.addComponent(Button);
-        closeBtn.on(Button.EventType.CLICK, () => {
-            if (this._bagOverlay?.active) this.toggleBag();
-        }, this);
-
-        dim.addComponent(Button);
-        dim.on(Button.EventType.CLICK, () => {
-            if (this._bagOverlay?.active) this.toggleBag();
-        }, this);
-
-        root.active = false;
-        this.node.addChild(root);
-        root.setSiblingIndex(this.node.children.length - 1);
-        this._bagOverlay = root;
+        // 失败/升级中不打开背包
+        if (this._failPopup?.isOpen || this._upgradePanel?.isOpen) return;
+        this._bagView.refresh(this._backpack, RunSession.gold, this._heroSpriteFrame);
+        this.setGamePaused('bag', true);
+        this._bagView.open(() => {
+            this.setGamePaused('bag', false);
+        });
     }
 
     private onAttackSkill(): void {
@@ -1135,7 +1211,7 @@ export class RunDirector extends Component {
         // draft-numbers / characters.md 最小可用：
         // 郑夯铁壁=减伤+反弹；苏墨影遁=朝向瞬移+短无敌；顾无妄气盾=吸收伤害
         if (result.kind === 'shadow_step') {
-            const dist = 3.5 * 100; // 单位→像素（与武器一致）
+            const dist = 3.5 * 100 * (this._heroRuntime?.shadowDistMult ?? 1); // 单位→像素
             const face = this.heroMotor?.facing;
             let fx = face?.x ?? 1;
             let fy = face?.y ?? 0;

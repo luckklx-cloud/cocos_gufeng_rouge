@@ -178,6 +178,13 @@ export class RunSession {
         };
     }
 
+    /** 整关清空后强制进入下一关（无可用门时的兜底） */
+    static forceNextStage(spawnSide: DoorDir = 'left'): void {
+        RunSession._stage += 1;
+        RunSession._spawnSide = spawnSide;
+        RunSession._floor = FloorMap.generate(RunSession._roomTotal);
+    }
+
     static reset(): void {
         RunSession._selectedHeroId = 'zheng_hang';
         RunSession._stage = 1;

@@ -106,6 +106,10 @@ export class WeaponOrbitAttack extends Component {
     private readonly _local = new Vec3();
     private _onHit: ((damage: number, worldX: number, worldY: number) => void) | null = null;
     private _spriteFrameSrc: Sprite | null = null;
+    /** 升级卡：武器伤害加成 */
+    private _damageBonusPct = 0;
+    /** 升级卡：攻速加成（缩短 CD） */
+    private _attackSpeedPct = 0;
 
     public configure(
         heroId: string,
@@ -276,8 +280,19 @@ export class WeaponOrbitAttack extends Component {
         return this._stats.rangeUnits * UNIT_TO_PX;
     }
 
+    /** 由导演在选卡后同步升级加成 */
+    public applyUpgradeMods(damagePct: number, attackSpeedPct: number): void {
+        this._damageBonusPct = Math.max(0, damagePct);
+        this._attackSpeedPct = Math.max(0, attackSpeedPct);
+    }
+
     private damageAmount(): number {
-        return Math.round(this.baseDamage * this._stats.damageCoeff);
+        return Math.round(this.baseDamage * this._stats.damageCoeff * (1 + this._damageBonusPct));
+    }
+
+    private cooldownSeconds(): number {
+        const spd = 1 + this._attackSpeedPct;
+        return this._stats.cooldown / Math.max(0.25, spd);
     }
 
     private tryFireProjectile(): void {
@@ -312,7 +327,7 @@ export class WeaponOrbitAttack extends Component {
             hit: false,
             spin: this._spin,
         });
-        this._cdTotal = this._stats.cooldown;
+        this._cdTotal = this.cooldownSeconds();
         this._cd = this._cdTotal;
     }
 

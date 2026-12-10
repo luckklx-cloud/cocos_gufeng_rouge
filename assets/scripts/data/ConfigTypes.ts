@@ -53,3 +53,25 @@ export interface MonstersFile {
     normals: MonsterConfig[];
     spawnPerCombatRoom: { min: number; max: number };
 }
+
+/** 升级卡稀有度（凡/良/奇） */
+export type UpgradeRarity = 'fan' | 'liang' | 'qi';
+
+/** 单张升级卡定义（upgrade_cards.json） */
+export interface UpgradeCardDef {
+    id: string;
+    name: string;
+    pool?: string;
+    damage: boolean;
+    desc: string;
+    values: Record<UpgradeRarity, number>;
+    effect: string;
+}
+
+export interface UpgradeCardsFile {
+    specialtyWeight: number;
+    rarityWeights: Record<UpgradeRarity, number>;
+    rarityLabels: Record<UpgradeRarity, string>;
+    common: UpgradeCardDef[];
+    specialty: Record<string, UpgradeCardDef[]>;
+}
