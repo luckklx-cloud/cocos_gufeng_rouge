@@ -1,11 +1,20 @@
-import { _decorator, Component, Node, UITransform, Vec3 } from 'cc';
+import {
+    _decorator,
+    Component,
+    EventKeyboard,
+    Input,
+    KeyCode,
+    Node,
+    UITransform,
+    Vec3,
+    input,
+} from 'cc';
 import { VirtualJoystickView } from '../view/ui/VirtualJoystickView';
 
 const { ccclass, property } = _decorator;
 
 /**
- * 英雄移动：每帧读取摇杆方向，移动目标节点。
- * 速度从编辑器属性读取（后续可改为配置表）。
+ * 英雄移动：摇杆 + 键盘方向键并存。
  */
 @ccclass('HeroMotor')
 export class HeroMotor extends Component {
@@ -24,24 +33,95 @@ export class HeroMotor extends Component {
     moveBounds: UITransform | null = null;
 
     private readonly _pos = new Vec3();
+    private _keyLeft = false;
+    private _keyRight = false;
+    private _keyUp = false;
+    private _keyDown = false;
+
+    onEnable(): void {
+        input.on(Input.EventType.KEY_DOWN, this.onKeyDown, this);
+        input.on(Input.EventType.KEY_UP, this.onKeyUp, this);
+    }
+
+    onDisable(): void {
+        input.off(Input.EventType.KEY_DOWN, this.onKeyDown, this);
+        input.off(Input.EventType.KEY_UP, this.onKeyUp, this);
+        this._keyLeft = false;
+        this._keyRight = false;
+        this._keyUp = false;
+        this._keyDown = false;
+    }
+
+    private onKeyDown(e: EventKeyboard): void {
+        switch (e.keyCode) {
+            case KeyCode.ARROW_LEFT:
+                this._keyLeft = true;
+                break;
+            case KeyCode.ARROW_RIGHT:
+                this._keyRight = true;
+                break;
+            case KeyCode.ARROW_UP:
+                this._keyUp = true;
+                break;
+            case KeyCode.ARROW_DOWN:
+                this._keyDown = true;
+                break;
+            default:
+                break;
+        }
+    }
+
+    private onKeyUp(e: EventKeyboard): void {
+        switch (e.keyCode) {
+            case KeyCode.ARROW_LEFT:
+                this._keyLeft = false;
+                break;
+            case KeyCode.ARROW_RIGHT:
+                this._keyRight = false;
+                break;
+            case KeyCode.ARROW_UP:
+                this._keyUp = false;
+                break;
+            case KeyCode.ARROW_DOWN:
+                this._keyDown = false;
+                break;
+            default:
+                break;
+        }
+    }
 
     update(dt: number): void {
-        const joy = this.joystick;
-        // 只允许移动显式绑定的英雄节点；禁止回退到挂载节点（避免误绑到 Room/GameLayer）
         const target = this.target;
-        if (!joy || !target?.isValid) {
+        if (!target?.isValid) {
             return;
         }
-        // 安全闸：名字不是 Hero 时拒绝移动（防编辑器误拖引用）
         if (target.name !== 'Hero') {
             console.warn('[HeroMotor] 拒绝移动非英雄节点:', target.name);
             return;
         }
-        const dx = joy.direction.x;
-        const dy = joy.direction.y;
-        if (dx === 0 && dy === 0) {
+
+        let dx = this.joystick?.direction.x ?? 0;
+        let dy = this.joystick?.direction.y ?? 0;
+
+        // 键盘方向键与摇杆并存：叠加后归一化
+        let kx = 0;
+        let ky = 0;
+        if (this._keyLeft) kx -= 1;
+        if (this._keyRight) kx += 1;
+        if (this._keyUp) ky += 1;
+        if (this._keyDown) ky -= 1;
+        dx += kx;
+        dy += ky;
+
+        const len = Math.sqrt(dx * dx + dy * dy);
+        if (len < 0.0001) {
             return;
         }
+        if (len > 1) {
+            dx /= len;
+            dy /= len;
+        }
+
         target.getPosition(this._pos);
         this._pos.x += dx * this.moveSpeed * dt;
         this._pos.y += dy * this.moveSpeed * dt;
@@ -54,10 +134,8 @@ export class HeroMotor extends Component {
         if (!bounds) {
             return;
         }
-        // 几乎可贴到房间边缘，保证能碰到四向门
         const halfW = bounds.width * 0.5 - 8;
         const halfH = bounds.height * 0.5 - 8;
-        // bounds 节点本地中心为 (0,0) 时
         if (pos.x > halfW) pos.x = halfW;
         if (pos.x < -halfW) pos.x = -halfW;
         if (pos.y > halfH) pos.y = halfH;
