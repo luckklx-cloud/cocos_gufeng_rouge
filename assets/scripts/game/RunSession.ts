@@ -126,10 +126,11 @@ export class RunSession {
         RunSession._gold += Math.max(0, n);
     }
 
-    /** 增加经验；返回升了几级 */
+    /** 增加经验；返回升了几级（draft-monsters.md 曲线） */
     static addExp(n: number): number {
-        if (n <= 0) return 0;
-        RunSession._exp += n;
+        const gain = Math.round(Number(n));
+        if (!Number.isFinite(gain) || gain <= 0) return 0;
+        RunSession._exp += gain;
         let levels = 0;
         while (RunSession._exp >= RunSession.expToNext) {
             RunSession._exp -= RunSession.expToNext;

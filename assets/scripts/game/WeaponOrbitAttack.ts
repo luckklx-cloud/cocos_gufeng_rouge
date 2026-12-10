@@ -367,9 +367,12 @@ export class WeaponOrbitAttack extends Component {
                     if (dx * dx + dy * dy <= 42 * 42) {
                         p.hit = true;
                         const dmg = this.damageAmount();
-                        e.takeDamage(dmg);
+                        // 击杀会销毁节点：先缓存世界坐标再结算伤害
                         child.getWorldPosition(this._world);
-                        this._onHit?.(dmg, this._world.x, this._world.y);
+                        const wx = this._world.x;
+                        const wy = this._world.y;
+                        e.takeDamage(dmg);
+                        this._onHit?.(dmg, wx, wy);
                         break;
                     }
                 }

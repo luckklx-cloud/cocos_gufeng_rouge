@@ -232,6 +232,7 @@ export class RunDirector extends Component {
         if (this._roomBusy || this.isGamePaused) {
             return;
         }
+        this._heroRuntime?.tick(dt);
         this.checkDoorEnter();
     }
 
@@ -723,15 +724,18 @@ export class RunDirector extends Component {
         return FALLBACK_MONSTERS;
     }
 
-    private onHeroContactDamage(amount: number): void {
+    private onHeroContactDamage(amount: number, source?: EnemyView): void {
         const rt = this._heroRuntime;
         if (!rt || rt.hp <= 0) return;
-        const dead = rt.takeDamage(amount);
+        const result = rt.applyIncomingDamage(amount);
         this.emitHeroBars();
-        if (this.heroNode) {
-            this.spawnDamageFloatAtNode(this.heroNode, amount);
+        if (result.taken > 0 && this.heroNode) {
+            this.spawnDamageFloatAtNode(this.heroNode, result.taken);
         }
-        if (dead) {
+        if (result.reflect > 0 && source?.alive) {
+            source.takeDamage(result.reflect);
+        }
+        if (result.dead) {
             this.setHint('你已倒下…（回主界面）');
             this._roomBusy = true;
             this.scheduleOnce(() => director.loadScene(this.mainMenuSceneName), 1.2);
@@ -797,15 +801,16 @@ export class RunDirector extends Component {
                 maxHp: Math.round(cfg.baseHp * coeff),
                 atk: Math.round(cfg.baseAtk * coeff),
                 moveSpeed: cfg.moveSpeed,
-                expReward: Math.round(cfg.baseExp * coeff),
-                goldReward: Math.round(gold * coeff),
+                // draft-monsters：基准经验 × 关卡系数
+                expReward: Math.max(1, Math.round((Number(cfg.baseExp) || 6) * coeff)),
+                goldReward: Math.max(1, Math.round(gold * coeff)),
                 onDead: (self) => this.onEnemyDead(self),
                 onDamaged: (amt, self) => this.spawnDamageFloatAtNode(self.node, amt),
             });
             const motor = node.addComponent(EnemyMotor);
             motor.target = this.heroNode;
             motor.enemyView = enemy;
-            motor.onContactHero = (dmg) => this.onHeroContactDamage(dmg);
+            motor.onContactHero = (dmg) => this.onHeroContactDamage(dmg, enemy);
 
             let x = 120 + (i % 3) * 110 + Math.random() * 40;
             let y = -60 + Math.floor(i / 3) * 90 + Math.random() * 30;
@@ -822,8 +827,8 @@ export class RunDirector extends Component {
     }
 
     private onEnemyDead(e: EnemyView): void {
-        const gold = e.goldReward;
-        const exp = e.expReward;
+        const gold = Math.max(0, Math.round(Number(e.goldReward) || 0));
+        const exp = Math.max(0, Math.round(Number(e.expReward) || 0));
         // 确保尸体立刻消失
         if (e.node?.isValid) {
             e.node.active = false;
@@ -834,14 +839,40 @@ export class RunDirector extends Component {
         this._heroRuntime?.onKill();
         RunSession.addGold(gold);
         RunSession.addExp(exp);
-        this.spawnGoldFloat(gold);
+        // 先刷新 HUD/经验条，再飘字（避免飘字异常打断经验显示）
         this.refreshHud();
         this.refreshExpBar();
         this.emitHeroBars();
+        this.spawnGoldFloat(gold);
+        this.spawnExpFloat(exp);
         if (this._aliveCount <= 0) {
             RunSession.floor.markCurrentCleared();
             this.applyDoorVisibility(true);
         }
+    }
+
+    private spawnGoldFloat(amount: number): void {
+        if (amount <= 0 || !this.heroNode?.isValid) return;
+        const parent = this._gameLayer ?? this.heroNode.parent ?? this.node;
+        if (!parent?.isValid) return;
+        const world = new Vec3();
+        this.heroNode.getWorldPosition(world);
+        const local = new Vec3();
+        parent.inverseTransformPoint(local, world);
+        local.y += 36;
+        FloatingText.spawn(parent, local, `+${amount}金`, new Color(255, 210, 80, 255), 22);
+    }
+
+    private spawnExpFloat(amount: number): void {
+        if (amount <= 0 || !this.heroNode?.isValid) return;
+        const parent = this._gameLayer ?? this.heroNode.parent ?? this.node;
+        if (!parent?.isValid) return;
+        const world = new Vec3();
+        this.heroNode.getWorldPosition(world);
+        const local = new Vec3();
+        parent.inverseTransformPoint(local, world);
+        local.y += 60;
+        FloatingText.spawn(parent, local, `+${amount}经验`, new Color(120, 200, 255, 255), 22);
     }
 
     /** 按场景真实存活敌人数校正；看不见/已毁的怪不会卡住开门 */
@@ -1051,33 +1082,74 @@ export class RunDirector extends Component {
     }
 
     private onAttackSkill(): void {
-        if (!this.enemyRoot || !this.heroNode || !this._heroRuntime) return;
+        if (this.isGamePaused || this._roomBusy) return;
+        if (!this.enemyRoot || !this.heroNode?.isValid || !this._heroRuntime) {
+            this.setHint('无法释放攻击技');
+            return;
+        }
         if (!this._heroRuntime.consumeQiForAttackSkill()) {
             this.setHint('续气不足，无法释放攻击技');
             this.emitHeroBars();
             return;
         }
         this.emitHeroBars();
+        // MVP：打最近存活怪一段伤害（角色专属攻击技后续按 characters.md 细化）
         this.heroNode.getWorldPosition(this._heroPos);
         let best: EnemyView | null = null;
         let bestD = Number.MAX_VALUE;
-        for (const child of this.enemyRoot.children) {
+        for (const child of this.enemyRoot.children.slice()) {
+            if (!child?.isValid) continue;
             const e = child.getComponent(EnemyView);
             if (!e?.alive) continue;
             child.getWorldPosition(this._doorPos);
-            const d =
-                (this._doorPos.x - this._heroPos.x) ** 2 +
-                (this._doorPos.y - this._heroPos.y) ** 2;
+            const dx = this._doorPos.x - this._heroPos.x;
+            const dy = this._doorPos.y - this._heroPos.y;
+            const d = dx * dx + dy * dy;
             if (d < bestD) {
                 bestD = d;
                 best = e;
             }
         }
-        best?.takeDamage(25);
-        console.log('[RunDirector] 攻击技');
+        if (best) {
+            best.takeDamage(25);
+            this.setHint('续气技释放');
+        } else {
+            this.setHint('续气技释放（附近无敌人）');
+        }
     }
 
     private onDefendSkill(): void {
-        console.log('[RunDirector] 防御技（减伤占位）');
+        if (this.isGamePaused || this._roomBusy) return;
+        const rt = this._heroRuntime;
+        if (!rt || !this.heroNode?.isValid) {
+            this.setHint('无法释放防御技');
+            return;
+        }
+        const heroId = RunSession.selectedHeroId;
+        const result = rt.activateDefend(heroId);
+        if (!result.ok) {
+            this.setHint(`防御技冷却中（${Math.ceil(result.cdLeft)}s）`);
+            return;
+        }
+
+        // draft-numbers / characters.md 最小可用：
+        // 郑夯铁壁=减伤+反弹；苏墨影遁=朝向瞬移+短无敌；顾无妄气盾=吸收伤害
+        if (result.kind === 'shadow_step') {
+            const dist = 3.5 * 100; // 单位→像素（与武器一致）
+            const face = this.heroMotor?.facing;
+            let fx = face?.x ?? 1;
+            let fy = face?.y ?? 0;
+            const len = Math.sqrt(fx * fx + fy * fy) || 1;
+            fx /= len;
+            fy /= len;
+            this.heroNode.getPosition(this._heroPos);
+            this._heroPos.x += fx * dist;
+            this._heroPos.y += fy * dist;
+            this.heroMotor?.clampHeroPosition(this._heroPos);
+            this.heroNode.setPosition(this._heroPos);
+        }
+
+        this.emitHeroBars();
+        this.setHint(`${result.name}！`);
     }
 }

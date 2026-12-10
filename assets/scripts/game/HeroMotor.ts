@@ -14,7 +14,7 @@ import { VirtualJoystickView } from '../view/ui/VirtualJoystickView';
 const { ccclass, property } = _decorator;
 
 /**
- * 英雄移动：摇杆 + 键盘方向键并存。
+ * 英雄移动：摇杆 + 方向键 + WASD 并存。
  */
 @ccclass('HeroMotor')
 export class HeroMotor extends Component {
@@ -33,10 +33,17 @@ export class HeroMotor extends Component {
     moveBounds: UITransform | null = null;
 
     private readonly _pos = new Vec3();
+    /** 最近一次有效移动朝向（技能位移用） */
+    private readonly _facing = new Vec3(1, 0, 0);
     private _keyLeft = false;
     private _keyRight = false;
     private _keyUp = false;
     private _keyDown = false;
+
+    /** 单位朝向向量，默认朝右 */
+    public get facing(): Readonly<Vec3> {
+        return this._facing;
+    }
 
     onEnable(): void {
         input.on(Input.EventType.KEY_DOWN, this.onKeyDown, this);
@@ -55,15 +62,19 @@ export class HeroMotor extends Component {
     private onKeyDown(e: EventKeyboard): void {
         switch (e.keyCode) {
             case KeyCode.ARROW_LEFT:
+            case KeyCode.KEY_A:
                 this._keyLeft = true;
                 break;
             case KeyCode.ARROW_RIGHT:
+            case KeyCode.KEY_D:
                 this._keyRight = true;
                 break;
             case KeyCode.ARROW_UP:
+            case KeyCode.KEY_W:
                 this._keyUp = true;
                 break;
             case KeyCode.ARROW_DOWN:
+            case KeyCode.KEY_S:
                 this._keyDown = true;
                 break;
             default:
@@ -74,15 +85,19 @@ export class HeroMotor extends Component {
     private onKeyUp(e: EventKeyboard): void {
         switch (e.keyCode) {
             case KeyCode.ARROW_LEFT:
+            case KeyCode.KEY_A:
                 this._keyLeft = false;
                 break;
             case KeyCode.ARROW_RIGHT:
+            case KeyCode.KEY_D:
                 this._keyRight = false;
                 break;
             case KeyCode.ARROW_UP:
+            case KeyCode.KEY_W:
                 this._keyUp = false;
                 break;
             case KeyCode.ARROW_DOWN:
+            case KeyCode.KEY_S:
                 this._keyDown = false;
                 break;
             default:
@@ -103,7 +118,7 @@ export class HeroMotor extends Component {
         let dx = this.joystick?.direction.x ?? 0;
         let dy = this.joystick?.direction.y ?? 0;
 
-        // 键盘方向键与摇杆并存：叠加后归一化
+        // WASD / 方向键与摇杆并存：叠加后归一化
         let kx = 0;
         let ky = 0;
         if (this._keyLeft) kx -= 1;
@@ -121,12 +136,19 @@ export class HeroMotor extends Component {
             dx /= len;
             dy /= len;
         }
+        this._facing.x = dx;
+        this._facing.y = dy;
 
         target.getPosition(this._pos);
         this._pos.x += dx * this.moveSpeed * dt;
         this._pos.y += dy * this.moveSpeed * dt;
         this.clampToBounds(this._pos);
         target.setPosition(this._pos);
+    }
+
+    /** 技能瞬移等：按边界钳制写回位置 */
+    public clampHeroPosition(pos: Vec3): void {
+        this.clampToBounds(pos);
     }
 
     private clampToBounds(pos: Vec3): void {
