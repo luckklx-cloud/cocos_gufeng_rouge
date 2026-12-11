@@ -582,6 +582,7 @@ export class RunDirector extends Component {
         }
         spineView.enabled = true;
         spineView.motor = this.heroMotor;
+        spineView.enemyRoot = this.enemyRoot;
         spineView.resetAlive();
         const spineNode = this.heroNode.getChildByName('Spine');
         if (spineNode) spineNode.active = true;
@@ -784,6 +785,10 @@ export class RunDirector extends Component {
         this._doorCooldown = 0.7;
         if (this._weaponAtk) {
             this._weaponAtk.enemyRoot = this.enemyRoot;
+        }
+        const spine = this.heroNode?.getComponent(ZhengHangSpineView);
+        if (spine) {
+            spine.enemyRoot = this.enemyRoot;
         }
     }
 
