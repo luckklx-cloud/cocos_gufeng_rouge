@@ -1,0 +1,15 @@
+{
+  "ver": "1.0.0",
+  "importer": "spine-atlas",
+  "imported": true,
+  "uuid": "6ffd7508-7d08-4303-8601-cd16f15e5a94",
+  "files": [
+    ".txt"
+  ],
+  "subMetas": {},
+  "userData": {
+    "textureUuidMap": {
+      "character_xiahouchun.png": "491b2da6-ebdc-4dac-b9d4-fb3682cc56ca@6c48a"
+    }
+  }
+}

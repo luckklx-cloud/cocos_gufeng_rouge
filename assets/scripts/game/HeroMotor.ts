@@ -39,10 +39,16 @@ export class HeroMotor extends Component {
     private _keyRight = false;
     private _keyUp = false;
     private _keyDown = false;
+    private _moving = false;
 
     /** 单位朝向向量，默认朝右 */
     public get facing(): Readonly<Vec3> {
         return this._facing;
+    }
+
+    /** 当前是否在移动（供郑夯等 Spine 切 idle/run） */
+    public get isMoving(): boolean {
+        return this._moving;
     }
 
     onEnable(): void {
@@ -57,6 +63,7 @@ export class HeroMotor extends Component {
         this._keyRight = false;
         this._keyUp = false;
         this._keyDown = false;
+        this._moving = false;
     }
 
     private onKeyDown(e: EventKeyboard): void {
@@ -130,6 +137,7 @@ export class HeroMotor extends Component {
 
         const len = Math.sqrt(dx * dx + dy * dy);
         if (len < 0.0001) {
+            this._moving = false;
             return;
         }
         if (len > 1) {
@@ -138,6 +146,7 @@ export class HeroMotor extends Component {
         }
         this._facing.x = dx;
         this._facing.y = dy;
+        this._moving = true;
 
         target.getPosition(this._pos);
         this._pos.x += dx * this.moveSpeed * dt;

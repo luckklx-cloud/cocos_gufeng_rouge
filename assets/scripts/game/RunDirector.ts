@@ -35,6 +35,7 @@ import { UpgradePickPanelView } from '../view/ui/UpgradePickPanelView';
 import { BackpackPanelView } from '../view/ui/BackpackPanelView';
 import { ConfirmPopupView } from '../view/ui/ConfirmPopupView';
 import { HeroView } from '../view/combat/HeroView';
+import { ZhengHangSpineView } from '../view/combat/ZhengHangSpineView';
 import { EnemyView } from '../view/combat/EnemyView';
 import { EnemyMotor } from '../view/combat/EnemyMotor';
 import type { HeroConfig, MonsterConfig } from '../data/ConfigTypes';
@@ -554,8 +555,43 @@ export class RunDirector extends Component {
         }
         const nameNode = this.heroNode?.getChildByName('Name');
         if (nameNode) nameNode.active = false;
-        this.applyHeroSprite(heroId);
+        this.applyZhengHangSpine(heroId);
+        // 郑夯以 Spine 为主视觉，不再套静态图换皮
+        if (heroId !== 'zheng_hang') {
+            this.applyHeroSprite(heroId);
+        }
         void name;
+    }
+
+    /** 仅郑夯：挂载 Spine 表现并绑定移动组件 */
+    private applyZhengHangSpine(heroId: string): void {
+        if (!this.heroNode?.isValid) return;
+        let spineView = this.heroNode.getComponent(ZhengHangSpineView);
+        if (heroId !== 'zheng_hang') {
+            if (spineView) {
+                spineView.enabled = false;
+                const spineNode = this.heroNode.getChildByName('Spine');
+                if (spineNode) spineNode.active = false;
+            }
+            const sp = this.heroNode.getComponent(Sprite);
+            if (sp) sp.enabled = true;
+            return;
+        }
+        if (!spineView) {
+            spineView = this.heroNode.addComponent(ZhengHangSpineView);
+        }
+        spineView.enabled = true;
+        spineView.motor = this.heroMotor;
+        spineView.resetAlive();
+        const spineNode = this.heroNode.getChildByName('Spine');
+        if (spineNode) spineNode.active = true;
+        const sp = this.heroNode.getComponent(Sprite);
+        if (sp) sp.enabled = false;
+    }
+
+    private playZhengHangSkillAnim(): void {
+        if (RunSession.selectedHeroId !== 'zheng_hang') return;
+        this.heroNode?.getComponent(ZhengHangSpineView)?.playSkill();
     }
 
     private applyHeroSprite(heroId: string): void {
@@ -571,10 +607,10 @@ export class RunDirector extends Component {
                 heroView.applySpriteFrame(sf);
                 return;
             }
-            const sp = this.heroNode.getComponent(Sprite);
-            if (!sp) return;
-            sp.spriteFrame = sf;
-            sp.sizeMode = Sprite.SizeMode.CUSTOM;
+            const spComp = this.heroNode.getComponent(Sprite);
+            if (!spComp) return;
+            spComp.spriteFrame = sf;
+            spComp.sizeMode = Sprite.SizeMode.CUSTOM;
             this.heroNode.getComponent(UITransform)?.setContentSize(96, 128);
         });
     }
@@ -779,6 +815,9 @@ export class RunDirector extends Component {
             source.takeDamage(result.reflect);
         }
         if (result.dead) {
+            if (RunSession.selectedHeroId === 'zheng_hang') {
+                this.heroNode?.getComponent(ZhengHangSpineView)?.playDie();
+            }
             this.showFailPopup();
         }
     }
@@ -1171,6 +1210,7 @@ export class RunDirector extends Component {
                 best = e;
             }
         }
+        this.playZhengHangSkillAnim();
         if (best) {
             best.takeDamage(25);
             this.setHint('续气技释放');
@@ -1210,6 +1250,7 @@ export class RunDirector extends Component {
             this.heroNode.setPosition(this._heroPos);
         }
 
+        this.playZhengHangSkillAnim();
         this.emitHeroBars();
         this.setHint(`${result.name}！`);
     }
