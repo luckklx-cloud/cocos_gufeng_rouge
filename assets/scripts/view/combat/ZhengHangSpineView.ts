@@ -7,9 +7,11 @@ import {
     UITransform,
     Vec3,
     sp,
+    executeInEditMode,
 } from 'cc';
 import { HeroMotor } from '../../game/HeroMotor';
 import { EnemyView } from './EnemyView';
+import { resolveFaceSign } from './zhengHangFacing';
 
 const { ccclass, property } = _decorator;
 
@@ -25,23 +27,35 @@ const ANIM = {
 
 /**
  * 郑夯 Spine 表现：站立 idle / 移动 run / 技能 win / 死亡 die。
- * 面向：有存活怪时始终朝最近怪；无怪时才跟移动方向。
+ *
+ * 面向（重做）：
+ * - 有存活怪：始终朝最近怪（本地/世界 X：怪左朝左、怪右朝右），移动中也一样
+ * - 无怪：跟行走方向
+ * - 本资源默认立绘朝左，故右侧目标时对 Spine 节点做 X 镜像
  */
 @ccclass('ZhengHangSpineView')
+@executeInEditMode(true)
 export class ZhengHangSpineView extends Component {
     @property(HeroMotor)
     motor: HeroMotor | null = null;
 
-    /** 敌人根节点（由 RunDirector 注入，用于找最近怪） */
+    /** 敌人根节点（由 RunDirector 注入） */
     @property(Node)
     enemyRoot: Node | null = null;
 
     @property
     skeletonUuid = ZHENG_HANG_SKELETON_UUID;
 
-    /** 相对预制体的缩放（Spine 原始尺寸偏大时下调） */
+    /** 相对缩放 */
     @property
     displayScale = 0.55;
+
+    /**
+     * 骨骼默认是否朝右。
+     * character_xiahouchun 默认朝左；若改资源可在编辑器勾选。
+     */
+    @property
+    artFacesRight = false;
 
     private _skeleton: sp.Skeleton | null = null;
     private _spineNode: Node | null = null;
@@ -49,28 +63,35 @@ export class ZhengHangSpineView extends Component {
     private _dead = false;
     private _skillPlaying = false;
     private _current = '';
+    private _faceSign = 1;
     private readonly _heroWorld = new Vec3();
     private readonly _enemyWorld = new Vec3();
+    private readonly _heroLocal = new Vec3();
+    private readonly _enemyLocal = new Vec3();
 
     onLoad(): void {
         this.hideLegacySprite();
         this.ensureSpineNode();
-        this.loadSkeleton();
+        this.bindOrLoadSkeleton();
     }
 
     onEnable(): void {
         if (this._ready && !this._dead) {
             this.playLoop(ANIM.idle);
+            this.syncFacing(true);
         }
     }
 
     update(): void {
-        if (!this._ready || this._dead || this._skillPlaying) {
+        if (!this._ready || this._dead) {
             return;
         }
-        const moving = this.resolveMoving();
-        this.playLoop(moving ? ANIM.run : ANIM.idle);
-        this.syncFacing();
+        if (!this._skillPlaying) {
+            const moving = this.resolveMoving();
+            this.playLoop(moving ? ANIM.run : ANIM.idle);
+        }
+        // 技能期间也要持续面向最近怪
+        this.syncFacing(false);
     }
 
     /** 施放技能：播放 win，结束后回到 idle/run */
@@ -103,7 +124,6 @@ export class ZhengHangSpineView extends Component {
     }
 
     private clearCompleteListener(): void {
-        // Spine 监听无法置 null 时用空函数覆盖
         this._skeleton?.setCompleteListener(() => {
             /* no-op */
         });
@@ -114,6 +134,7 @@ export class ZhengHangSpineView extends Component {
         this._skillPlaying = false;
         if (this._ready) {
             this.playLoop(ANIM.idle);
+            this.syncFacing(true);
         }
     }
 
@@ -129,13 +150,34 @@ export class ZhengHangSpineView extends Component {
         if (!n) {
             n = new Node('Spine');
             n.layer = this.node.layer;
-            n.addComponent(UITransform);
+            const ui = n.addComponent(UITransform);
+            ui.setContentSize(160, 180);
+            ui.setAnchorPoint(0.5, 0);
             this.node.addChild(n);
-            // 放在 Name 之下、作为主视觉
             n.setSiblingIndex(0);
+            n.setPosition(0, 0, 0);
         }
-        n.setScale(this.displayScale, this.displayScale, 1);
         this._spineNode = n;
+        this.applyFaceScale(this._faceSign);
+    }
+
+    /** 优先用预制体上已挂好的 Skeleton（编辑器可预览）；否则运行时加载 */
+    private bindOrLoadSkeleton(): void {
+        if (!this._spineNode) {
+            this.ensureSpineNode();
+        }
+        const node = this._spineNode!;
+        let sk = node.getComponent(sp.Skeleton);
+        if (sk?.skeletonData) {
+            this._skeleton = sk;
+            sk.premultipliedAlpha = false;
+            this._ready = true;
+            if (!EDITOR_NOT_PREVIEW()) {
+                this.playLoop(ANIM.idle);
+            }
+            return;
+        }
+        this.loadSkeleton();
     }
 
     private loadSkeleton(): void {
@@ -144,7 +186,6 @@ export class ZhengHangSpineView extends Component {
                 console.warn('[ZhengHangSpineView] Spine 加载失败', this.skeletonUuid, err);
                 return;
             }
-            const skeletonData = data as sp.SkeletonData;
             if (!this._spineNode?.isValid) {
                 this.ensureSpineNode();
             }
@@ -153,83 +194,106 @@ export class ZhengHangSpineView extends Component {
             if (!sk) {
                 sk = node.addComponent(sp.Skeleton);
             }
-            sk.skeletonData = skeletonData;
+            sk.skeletonData = data as sp.SkeletonData;
             sk.premultipliedAlpha = false;
             this._skeleton = sk;
             this._ready = true;
             this.playLoop(ANIM.idle);
+            this.syncFacing(true);
         });
     }
 
     private resolveMoving(): boolean {
-        if (this.motor) {
-            return this.motor.isMoving;
-        }
-        // 局内：从同场景 HeroMotor 找（RunDirector 挂在 Canvas）
-        const motors = this.node.scene?.getComponentsInChildren(HeroMotor) ?? [];
-        for (const m of motors) {
-            if (m.target === this.node || !m.target) {
-                return m.isMoving;
-            }
-        }
-        return false;
+        return this.resolveMotor()?.isMoving ?? false;
     }
 
     /**
-     * 面向规则：
-     * 1) 场上有存活怪 → 始终朝最近怪（比世界坐标 X）
-     * 2) 无怪 → 向哪边走面向哪边（HeroMotor.facing）
+     * 面向：有怪朝最近怪；无怪朝移动方向。
+     * @param force 即使符号未变也写回 scale（初始化用）
      */
-    private syncFacing(): void {
+    private syncFacing(force: boolean): void {
         if (!this._spineNode) {
             return;
         }
-        let faceX: number | null = this.findNearestEnemyFaceX();
-        if (faceX == null) {
-            const motor = this.resolveMotor();
-            const fx = motor?.facing.x ?? 0;
-            if (Math.abs(fx) < 0.01) {
-                return;
+        const enemyDx = this.findNearestEnemyDx();
+        const moveDx = this.resolveMotor()?.facing.x ?? 0;
+        const sign = resolveFaceSign(enemyDx, moveDx, this.artFacesRight);
+        if (sign === 0) {
+            if (force) {
+                this.applyFaceScale(this._faceSign || 1);
             }
-            faceX = fx;
+            return;
         }
-        // Spine 默认朝右；向左时翻面
-        const sx = Math.abs(this.displayScale) * (faceX < 0 ? -1 : 1);
-        this._spineNode.setScale(sx, this.displayScale, 1);
+        if (!force && sign === this._faceSign) {
+            return;
+        }
+        this._faceSign = sign;
+        this.applyFaceScale(sign);
     }
 
-    /** 最近存活怪相对英雄的水平方向；无怪返回 null */
-    private findNearestEnemyFaceX(): number | null {
+    private applyFaceScale(sign: number): void {
+        if (!this._spineNode) {
+            return;
+        }
+        const s = Math.abs(this.displayScale) * (sign >= 0 ? 1 : -1);
+        this._spineNode.setScale(s, Math.abs(this.displayScale), 1);
+    }
+
+    /**
+     * 最近存活怪相对英雄的水平位移。
+     * 优先用与英雄同一父节点下的本地 X（避免 Canvas/相机干扰）；否则退回世界 X。
+     */
+    private findNearestEnemyDx(): number | null {
         const root = this.enemyRoot;
         if (!root?.isValid) {
             return null;
         }
-        this.node.getWorldPosition(this._heroWorld);
+        const parent = this.node.parent;
         let bestD = Number.MAX_VALUE;
         let bestDx = 0;
         let found = false;
-        for (const child of root.children) {
-            if (!child?.isValid || !child.active) continue;
-            const e = child.getComponent(EnemyView);
-            if (!e?.alive) continue;
-            child.getWorldPosition(this._enemyWorld);
-            const dx = this._enemyWorld.x - this._heroWorld.x;
-            const dy = this._enemyWorld.y - this._heroWorld.y;
-            const d2 = dx * dx + dy * dy;
-            if (d2 < bestD) {
-                bestD = d2;
-                bestDx = dx;
-                found = true;
+
+        if (parent?.isValid) {
+            this.node.getPosition(this._heroLocal);
+            for (const child of root.children) {
+                if (!child?.isValid || !child.active) continue;
+                const e = child.getComponent(EnemyView);
+                if (!e?.alive) continue;
+                // 敌人与英雄同挂 GameLayer 时直接比本地坐标；否则把世界坐标转回父节点本地
+                if (child.parent === parent) {
+                    child.getPosition(this._enemyLocal);
+                } else {
+                    child.getWorldPosition(this._enemyWorld);
+                    parent.inverseTransformPoint(this._enemyLocal, this._enemyWorld);
+                }
+                const dx = this._enemyLocal.x - this._heroLocal.x;
+                const dy = this._enemyLocal.y - this._heroLocal.y;
+                const d2 = dx * dx + dy * dy;
+                if (d2 < bestD) {
+                    bestD = d2;
+                    bestDx = dx;
+                    found = true;
+                }
+            }
+        } else {
+            this.node.getWorldPosition(this._heroWorld);
+            for (const child of root.children) {
+                if (!child?.isValid || !child.active) continue;
+                const e = child.getComponent(EnemyView);
+                if (!e?.alive) continue;
+                child.getWorldPosition(this._enemyWorld);
+                const dx = this._enemyWorld.x - this._heroWorld.x;
+                const dy = this._enemyWorld.y - this._heroWorld.y;
+                const d2 = dx * dx + dy * dy;
+                if (d2 < bestD) {
+                    bestD = d2;
+                    bestDx = dx;
+                    found = true;
+                }
             }
         }
-        if (!found) {
-            return null;
-        }
-        if (Math.abs(bestDx) < 0.5) {
-            // 几乎正上/正下：保持当前朝向
-            return null;
-        }
-        return bestDx;
+
+        return found ? bestDx : null;
     }
 
     private resolveMotor(): HeroMotor | null {
@@ -258,5 +322,19 @@ export class ZhengHangSpineView extends Component {
         }
         this._current = name;
         this._skeleton.setAnimation(0, name, loop);
+    }
+}
+
+/** 编辑器预览态探测（避免预览里强制切动画刷屏） */
+function EDITOR_NOT_PREVIEW(): boolean {
+    // 运行时无 EDITOR 常量时当作非编辑器
+    try {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const ed = (globalThis as any).CC_EDITOR;
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const prev = (globalThis as any).CC_PREVIEW;
+        return !!ed && !prev;
+    } catch {
+        return false;
     }
 }
