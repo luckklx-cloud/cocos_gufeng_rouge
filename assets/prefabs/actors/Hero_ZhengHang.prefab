@@ -445,7 +445,7 @@
     "displayScale": 0.55,
     "_id": "",
     "enemyRoot": null,
-    "artFacesRight": false
+    "artFacesRight": true
   },
   {
     "__type__": "cc.CompPrefabInfo",

@@ -4,7 +4,7 @@
  * 约定：
  * - enemyDx / moveDx > 0 表示目标或移动在角色右侧
  * - 返回值是 Spine 节点 scale.x 的符号（再乘 displayScale）
- * - artFacesRight：骨骼默认立绘是否朝右；本资源实测默认朝左，故为 false
+ * - artFacesRight：骨骼默认立绘是否朝右；atlas 头/全身朝右，故为 true
  */
 
 /** 从最近怪水平位移与移动位移，决定面向符号（+1 / -1）；无法决定时返回 0 */
@@ -33,28 +33,28 @@ export function resolveFaceSign(
 /** 自测用例；返回失败说明，全部通过返回空数组 */
 export function runZhengHangFacingSelfTest(): string[] {
     const fails: string[] = [];
-    const artLeft = false; // 本 Spine 默认朝左
+    const artRight = true; // atlas 默认朝右
     const expect = (
         name: string,
         enemyDx: number | null,
         moveDx: number,
         want: number,
     ): void => {
-        const got = resolveFaceSign(enemyDx, moveDx, artLeft);
+        const got = resolveFaceSign(enemyDx, moveDx, artRight);
         if (got !== want) {
             fails.push(`${name}: got ${got}, want ${want}`);
         }
     };
-    // 有怪：怪在左 → 角色应朝左 → 立绘朝左时 scale 符号 +1（不镜像）
-    expect('enemy left', -100, 1, 1);
-    // 有怪：怪在右 → 朝右 → 需镜像 -1
-    expect('enemy right', 100, -1, -1);
+    // 有怪：怪在左 → 朝左 → 立绘朝右需镜像 -1
+    expect('enemy left', -100, 1, -1);
+    // 有怪：怪在右 → 朝右 → +1（不镜像）
+    expect('enemy right', 100, -1, 1);
     // 有怪时忽略移动方向
-    expect('enemy overrides move', -50, 1, 1);
-    // 无怪：向右走 → 朝右 → -1
-    expect('no enemy move right', null, 1, -1);
-    // 无怪：向左走 → 朝左 → +1
-    expect('no enemy move left', null, -1, 1);
+    expect('enemy overrides move', -50, 1, -1);
+    // 无怪：向右走 → 朝右 → +1
+    expect('no enemy move right', null, 1, 1);
+    // 无怪：向左走 → 朝左 → -1
+    expect('no enemy move left', null, -1, -1);
     // 无输入
     expect('idle keep', null, 0, 0);
     return fails;
