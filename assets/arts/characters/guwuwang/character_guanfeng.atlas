@@ -1,0 +1,272 @@
+
+character_guanfeng.png
+size: 221,268
+format: RGBA8888
+filter: Linear,Linear
+repeat: none
+_0000_l_arm_a
+  rotate: false
+  xy: 183, 39
+  size: 15, 12
+  orig: 15, 12
+  offset: 0, 0
+  index: -1
+_0001_shoulder
+  rotate: false
+  xy: 112, 5
+  size: 19, 18
+  orig: 19, 18
+  offset: 0, 0
+  index: -1
+_0002_l_arm_b
+  rotate: false
+  xy: 48, 79
+  size: 16, 16
+  orig: 16, 16
+  offset: 0, 0
+  index: -1
+_0003_l_hand
+  rotate: false
+  xy: 209, 156
+  size: 10, 9
+  orig: 10, 9
+  offset: 0, 0
+  index: -1
+_0004_earring
+  rotate: true
+  xy: 48, 70
+  size: 7, 13
+  orig: 7, 13
+  offset: 0, 0
+  index: -1
+_0005_hair1
+  rotate: false
+  xy: 209, 184
+  size: 9, 32
+  orig: 9, 32
+  offset: 0, 0
+  index: -1
+_0006_hair2
+  rotate: false
+  xy: 66, 25
+  size: 34, 70
+  orig: 38, 70
+  offset: 4, 0
+  index: -1
+_0007_hair3
+  rotate: false
+  xy: 102, 51
+  size: 26, 37
+  orig: 26, 37
+  offset: 0, 0
+  index: -1
+_0008_hair4
+  rotate: false
+  xy: 164, 26
+  size: 17, 28
+  orig: 17, 28
+  offset: 0, 0
+  index: -1
+_0009_laugh
+  rotate: true
+  xy: 2, 2
+  size: 66, 62
+  orig: 66, 62
+  offset: 0, 0
+  index: -1
+_0010_sad
+  rotate: false
+  xy: 73, 161
+  size: 66, 62
+  orig: 66, 62
+  offset: 0, 0
+  index: -1
+_0011_angry
+  rotate: false
+  xy: 48, 97
+  size: 66, 62
+  orig: 66, 62
+  offset: 0, 0
+  index: -1
+_0012_weak
+  rotate: false
+  xy: 141, 154
+  size: 66, 62
+  orig: 66, 62
+  offset: 0, 0
+  index: -1
+_0013_face
+  rotate: false
+  xy: 116, 90
+  size: 66, 62
+  orig: 66, 62
+  offset: 0, 0
+  index: -1
+_0014_belt
+  rotate: false
+  xy: 192, 53
+  size: 18, 13
+  orig: 18, 13
+  offset: 0, 0
+  index: -1
+_0015_chest
+  rotate: false
+  xy: 165, 218
+  size: 48, 48
+  orig: 48, 48
+  offset: 0, 0
+  index: -1
+_0016_skirt_a
+  rotate: true
+  xy: 48, 161
+  size: 16, 19
+  orig: 16, 19
+  offset: 0, 0
+  index: -1
+_0017_skirt_b
+  rotate: false
+  xy: 192, 68
+  size: 20, 24
+  orig: 20, 24
+  offset: 0, 0
+  index: -1
+_0018_skirt_c
+  rotate: true
+  xy: 134, 26
+  size: 30, 28
+  orig: 30, 28
+  offset: 0, 0
+  index: -1
+_0019_skirt_d
+  rotate: false
+  xy: 169, 16
+  size: 10, 8
+  orig: 10, 8
+  offset: 0, 0
+  index: -1
+_0020_skirt_e
+  rotate: true
+  xy: 212, 54
+  size: 12, 7
+  orig: 12, 7
+  offset: 0, 0
+  index: -1
+_0021_r_arm_a
+  rotate: true
+  xy: 199, 28
+  size: 8, 12
+  orig: 8, 12
+  offset: 0, 0
+  index: -1
+_0022_r_arm_b
+  rotate: true
+  xy: 183, 27
+  size: 10, 14
+  orig: 10, 14
+  offset: 0, 0
+  index: -1
+_0023_r_hand
+  rotate: false
+  xy: 133, 6
+  size: 8, 8
+  orig: 8, 8
+  offset: 0, 0
+  index: -1
+_0024_weapon_01
+  rotate: true
+  xy: 2, 70
+  size: 107, 44
+  orig: 128, 54
+  offset: 0, 0
+  index: -1
+_0025_hair5
+  rotate: true
+  xy: 102, 25
+  size: 24, 30
+  orig: 29, 32
+  offset: 5, 2
+  index: -1
+_0026_hair6
+  rotate: true
+  xy: 73, 225
+  size: 41, 90
+  orig: 41, 90
+  offset: 0, 0
+  index: -1
+_0027_hair7
+  rotate: false
+  xy: 184, 94
+  size: 35, 58
+  orig: 35, 58
+  offset: 0, 0
+  index: -1
+_0028_hair8
+  rotate: false
+  xy: 165, 56
+  size: 25, 32
+  orig: 25, 32
+  offset: 0, 0
+  index: -1
+_0029_hair9
+  rotate: false
+  xy: 130, 58
+  size: 33, 30
+  orig: 33, 30
+  offset: 0, 0
+  index: -1
+_0030_hair10
+  rotate: false
+  xy: 2, 179
+  size: 69, 87
+  orig: 71, 112
+  offset: 0, 4
+  index: -1
+_0031_l_foot
+  rotate: true
+  xy: 215, 260
+  size: 6, 4
+  orig: 6, 4
+  offset: 0, 0
+  index: -1
+_0032_l_leg_a
+  rotate: false
+  xy: 209, 167
+  size: 10, 15
+  orig: 10, 15
+  offset: 0, 0
+  index: -1
+_0033_l_leg_b
+  rotate: false
+  xy: 200, 38
+  size: 11, 13
+  orig: 11, 13
+  offset: 0, 0
+  index: -1
+_0034_r_foot
+  rotate: true
+  xy: 215, 252
+  size: 6, 4
+  orig: 6, 4
+  offset: 0, 0
+  index: -1
+_0035_r_leg_a
+  rotate: true
+  xy: 152, 16
+  size: 8, 15
+  orig: 8, 15
+  offset: 0, 0
+  index: -1
+_0036_r_leg_b
+  rotate: true
+  xy: 134, 16
+  size: 8, 16
+  orig: 8, 16
+  offset: 0, 0
+  index: -1
+_0037_skirt_in
+  rotate: false
+  xy: 66, 6
+  size: 44, 17
+  orig: 44, 17
+  offset: 0, 0
+  index: -1
