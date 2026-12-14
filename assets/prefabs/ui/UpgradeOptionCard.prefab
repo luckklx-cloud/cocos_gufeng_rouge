@@ -389,9 +389,9 @@
     "_dstBlendFactor": 4,
     "_color": {
       "__type__": "cc.Color",
-      "r": 236,
-      "g": 228,
-      "b": 210,
+      "r": 0,
+      "g": 0,
+      "b": 0,
       "a": 255
     },
     "_spriteFrame": null,
@@ -795,9 +795,9 @@
     "_dstBlendFactor": 4,
     "_color": {
       "__type__": "cc.Color",
-      "r": 40,
-      "g": 32,
-      "b": 24,
+      "r": 245,
+      "g": 235,
+      "b": 210,
       "a": 255
     },
     "_string": "卡名",
@@ -1064,9 +1064,9 @@
     "_dstBlendFactor": 4,
     "_color": {
       "__type__": "cc.Color",
-      "r": 55,
-      "g": 48,
-      "b": 40,
+      "r": 210,
+      "g": 205,
+      "b": 195,
       "a": 255
     },
     "_string": "描述",

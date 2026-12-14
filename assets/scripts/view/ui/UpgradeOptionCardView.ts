@@ -103,8 +103,11 @@ export class UpgradeOptionCardView extends Component {
             bgN.addComponent(UITransform).setContentSize(214, 284);
             const sp = bgN.addComponent(Sprite);
             sp.sizeMode = Sprite.SizeMode.CUSTOM;
-            sp.color = new Color(236, 228, 210, 255); // 宣纸色卡面
+            sp.color = new Color(0, 0, 0, 255); // 黑色卡面背景
             this.node.addChild(bgN);
+        } else {
+            const sp = bgN.getComponent(Sprite);
+            if (sp) sp.color = new Color(0, 0, 0, 255);
         }
         this.background = bgN.getComponent(Sprite);
 
@@ -145,12 +148,14 @@ export class UpgradeOptionCardView extends Component {
             const lab = titleN.addComponent(Label);
             lab.fontSize = 26;
             lab.lineHeight = 32;
-            lab.color = new Color(40, 32, 24, 255);
+            lab.color = new Color(245, 235, 210, 255);
             lab.horizontalAlign = Label.HorizontalAlign.CENTER;
             lab.verticalAlign = Label.VerticalAlign.CENTER;
             lab.overflow = Label.Overflow.SHRINK;
             titleN.setPosition(0, 60, 0);
             this.node.addChild(titleN);
+        } else if (titleN.getComponent(Label)) {
+            titleN.getComponent(Label)!.color = new Color(245, 235, 210, 255);
         }
         this.titleLabel = titleN.getComponent(Label);
 
@@ -176,12 +181,14 @@ export class UpgradeOptionCardView extends Component {
             const lab = descN.addComponent(Label);
             lab.fontSize = 20;
             lab.lineHeight = 28;
-            lab.color = new Color(55, 48, 40, 255);
+            lab.color = new Color(210, 205, 195, 255);
             lab.horizontalAlign = Label.HorizontalAlign.CENTER;
             lab.verticalAlign = Label.VerticalAlign.TOP;
             lab.overflow = Label.Overflow.SHRINK;
             descN.setPosition(0, -50, 0);
             this.node.addChild(descN);
+        } else if (descN.getComponent(Label)) {
+            descN.getComponent(Label)!.color = new Color(210, 205, 195, 255);
         }
         this.descLabel = descN.getComponent(Label);
 

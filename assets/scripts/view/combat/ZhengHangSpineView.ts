@@ -14,8 +14,12 @@ import { resolveFaceSign } from './zhengHangFacing';
 
 const { ccclass, property } = _decorator;
 
-/** arts/characters/zhenghang 下 Spine 资源 UUID */
-const ZHENG_HANG_SKELETON_UUID = 'c8467a8f-555c-4b0f-ad8d-a849db07c158';
+/** arts/characters 下各角色 Spine SkeletonData UUID */
+export const HERO_SPINE_UUID: Record<string, string> = {
+    zheng_hang: 'c8467a8f-555c-4b0f-ad8d-a849db07c158',
+    su_mo: '4c3c9b7c-7141-4e4d-982a-b83489db42f2',
+    gu_wu_wang: '5da13a7a-ee77-4006-b582-9e5a1d7e5993',
+};
 
 const ANIM = {
     idle: 'idle',
@@ -25,12 +29,11 @@ const ANIM = {
 } as const;
 
 /**
- * 郑夯 Spine 表现：站立 idle / 移动 run / 技能 win / 死亡 die。
+ * 英雄 Spine 表现（郑夯/苏墨/顾无妄共用）：站立 idle / 移动 run / 技能 win / 死亡 die。
  *
- * 面向（重做）：
- * - 有存活怪：始终朝最近怪（本地/世界 X：怪左朝左、怪右朝右），移动中也一样
- * - 无怪：跟行走方向
- * - 本预制体默认立绘朝左；右侧目标时对 Spine 节点做 X 镜像
+ * 面向：
+ * - 有存活怪：始终朝最近怪；无怪：跟行走方向
+ * - 默认立绘朝左；右侧目标时对 Spine 节点做 X 镜像
  */
 @ccclass('ZhengHangSpineView')
 export class ZhengHangSpineView extends Component {
@@ -42,7 +45,7 @@ export class ZhengHangSpineView extends Component {
     enemyRoot: Node | null = null;
 
     @property
-    skeletonUuid = ZHENG_HANG_SKELETON_UUID;
+    skeletonUuid = HERO_SPINE_UUID.zheng_hang;
 
     /** 相对缩放 */
     @property
@@ -134,6 +137,27 @@ export class ZhengHangSpineView extends Component {
             this.playLoop(ANIM.idle);
             this.syncFacing(true);
         }
+    }
+
+    /** 按角色切换骨骼；uuid 变化时重新加载 */
+    public configureHero(heroId: string): void {
+        const uuid = HERO_SPINE_UUID[heroId];
+        if (!uuid) {
+            return;
+        }
+        if (this.skeletonUuid === uuid && this._ready && this._skeleton?.skeletonData) {
+            return;
+        }
+        this.skeletonUuid = uuid;
+        this._ready = false;
+        this._current = '';
+        this._skeleton = null;
+        this.ensureSpineNode();
+        const sk = this._spineNode?.getComponent(sp.Skeleton);
+        if (sk) {
+            sk.skeletonData = null;
+        }
+        this.loadSkeleton();
     }
 
     private hideLegacySprite(): void {

@@ -35,7 +35,7 @@ import { UpgradePickPanelView } from '../view/ui/UpgradePickPanelView';
 import { BackpackPanelView } from '../view/ui/BackpackPanelView';
 import { ConfirmPopupView } from '../view/ui/ConfirmPopupView';
 import { HeroView } from '../view/combat/HeroView';
-import { ZhengHangSpineView } from '../view/combat/ZhengHangSpineView';
+import { HERO_SPINE_UUID, ZhengHangSpineView } from '../view/combat/ZhengHangSpineView';
 import { EnemyView } from '../view/combat/EnemyView';
 import { EnemyMotor } from '../view/combat/EnemyMotor';
 import { CombatDebugDraw } from '../view/combat/CombatDebugDraw';
@@ -569,19 +569,16 @@ export class RunDirector extends Component {
         }
         const nameNode = this.heroNode?.getChildByName('Name');
         if (nameNode) nameNode.active = false;
-        this.applyZhengHangSpine(heroId);
-        // 郑夯以 Spine 为主视觉，不再套静态图换皮
-        if (heroId !== 'zheng_hang') {
-            this.applyHeroSprite(heroId);
-        }
+        this.applyHeroSpine(heroId);
         void name;
     }
 
-    /** 仅郑夯：挂载 Spine 表现并绑定移动组件 */
-    private applyZhengHangSpine(heroId: string): void {
+    /** 郑夯/苏墨/顾无妄：挂载 Spine 表现并绑定移动组件 */
+    private applyHeroSpine(heroId: string): void {
         if (!this.heroNode?.isValid) return;
         let spineView = this.heroNode.getComponent(ZhengHangSpineView);
-        if (heroId !== 'zheng_hang') {
+        const hasSpine = !!HERO_SPINE_UUID[heroId];
+        if (!hasSpine) {
             if (spineView) {
                 spineView.enabled = false;
                 const spineNode = this.heroNode.getChildByName('Spine');
@@ -589,6 +586,7 @@ export class RunDirector extends Component {
             }
             const sp = this.heroNode.getComponent(Sprite);
             if (sp) sp.enabled = true;
+            this.applyHeroSprite(heroId);
             return;
         }
         if (!spineView) {
@@ -597,15 +595,17 @@ export class RunDirector extends Component {
         spineView.enabled = true;
         spineView.motor = this.heroMotor;
         spineView.enemyRoot = this.enemyRoot;
+        spineView.configureHero(heroId);
         spineView.resetAlive();
         const spineNode = this.heroNode.getChildByName('Spine');
         if (spineNode) spineNode.active = true;
         const sp = this.heroNode.getComponent(Sprite);
         if (sp) sp.enabled = false;
+        // 仍加载静态图供 HUD/飘字等引用
+        this.applyHeroSprite(heroId);
     }
 
     private playZhengHangSkillAnim(): void {
-        if (RunSession.selectedHeroId !== 'zheng_hang') return;
         this.heroNode?.getComponent(ZhengHangSpineView)?.playSkill();
     }
 
