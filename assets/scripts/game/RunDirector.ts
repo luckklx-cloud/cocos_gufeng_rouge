@@ -431,6 +431,27 @@ export class RunDirector extends Component {
             displayName: name,
             quality: 'fan',
         });
+        this.syncOrbitWeapons();
+    }
+
+    /** 装备栏 → 环绕武器（最多 5，均分周身） */
+    private syncOrbitWeapons(): void {
+        if (!this._weaponAtk) return;
+        const heroId = RunSession.selectedHeroId;
+        const specs = this._backpack.equippedWeapons().map((it) => {
+            const def =
+                WeaponCatalog.getWeapon(heroId, it.id) ?? WeaponCatalog.pickRandom(heroId);
+            return { def, quality: it.quality };
+        });
+        if (specs.length === 0) {
+            specs.push({ def: WeaponCatalog.pickRandom(heroId), quality: 'fan' });
+        }
+        this._weaponAtk.setEquippedWeapons(specs);
+        this._weaponAtk.applyUpgradeMods(
+            this._upgradeMods.weaponDamagePct,
+            this._upgradeMods.attackSpeedPct,
+        );
+        this._weaponCdSlot?.refreshFromAttack();
     }
 
     private ensureUiPanels(): void {
@@ -1060,20 +1081,8 @@ export class RunDirector extends Component {
                 if (!got.ok) {
                     this.setHint(`背包已满，无法获得：${card.weapon.name}`);
                 } else {
-                    // 新装备进栏时，环绕表现切到该武器（多武器环绕后续再扩）
                     if (got.where === 'equip') {
-                        this._weaponAtk?.configure(
-                            RunSession.selectedHeroId,
-                            undefined,
-                            this.doorLeft?.getComponent(Sprite) ??
-                                this.heroNode?.getComponent(Sprite) ??
-                                null,
-                            card.weapon,
-                        );
-                        this._weaponAtk?.applyUpgradeMods(
-                            this._upgradeMods.weaponDamagePct,
-                            this._upgradeMods.attackSpeedPct,
-                        );
+                        this.syncOrbitWeapons();
                     }
                     this.setHint(
                         got.where === 'equip'

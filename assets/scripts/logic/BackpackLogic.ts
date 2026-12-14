@@ -45,6 +45,15 @@ export class BackpackLogic {
         return this.equip.filter((x) => !!x).length;
     }
 
+    /** 当前已装备武器列表（按栏位顺序，跳过空槽） */
+    equippedWeapons(): BackpackWeaponItem[] {
+        const out: BackpackWeaponItem[] = [];
+        for (const it of this.equip) {
+            if (it) out.push(it);
+        }
+        return out;
+    }
+
     get bagUsed(): number {
         return this.bag.filter((x) => !!x).length;
     }

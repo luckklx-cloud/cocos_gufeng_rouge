@@ -46,6 +46,11 @@ export class WeaponCdSlotView extends Component {
         this._bound = true;
     }
 
+    /** 装备变更后刷新图标色（多武器时取主武器） */
+    public refreshFromAttack(): void {
+        this.refreshStatic();
+    }
+
     /** 若未在编辑器装配，则自建一套简易槽位 UI */
     public ensureBuilt(spriteSrc: Sprite | null): void {
         if (this.frame && this.icon && this.cdMask) {

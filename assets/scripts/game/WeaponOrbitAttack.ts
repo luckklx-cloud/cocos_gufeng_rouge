@@ -8,6 +8,7 @@ import {
     UITransform,
     Vec3,
 } from 'cc';
+import type { UpgradeRarity } from '../data/ConfigTypes';
 import { WeaponCatalog, type WeaponDef } from '../data/WeaponCatalog';
 import { resolveActorBodyCenterWorld } from '../view/combat/actorBodyCenter';
 import { EnemyView } from '../view/combat/EnemyView';
@@ -15,6 +16,14 @@ import { EnemyView } from '../view/combat/EnemyView';
 const { ccclass, property } = _decorator;
 
 const UNIT_TO_PX = 100;
+/** 装备上限；5 把时均分周身正好一圈 */
+const MAX_ORBIT = 5;
+
+const QUALITY_DMG: Record<UpgradeRarity, number> = {
+    fan: 1.0,
+    liang: 1.25,
+    qi: 1.55,
+};
 
 export interface StarterWeaponStats {
     displayName: string;
@@ -24,6 +33,11 @@ export interface StarterWeaponStats {
     color: Color;
     shortName: string;
     weaponId?: string;
+}
+
+export interface OrbitWeaponSpec {
+    def: WeaponDef;
+    quality?: UpgradeRarity;
 }
 
 function statsFromDef(def: WeaponDef): StarterWeaponStats {
@@ -38,6 +52,16 @@ function statsFromDef(def: WeaponDef): StarterWeaponStats {
     };
 }
 
+interface OrbitSlot {
+    stats: StarterWeaponStats;
+    quality: UpgradeRarity;
+    node: Node;
+    sprite: Sprite | null;
+    label: Label | null;
+    cd: number;
+    cdTotal: number;
+}
+
 interface Projectile {
     node: Node;
     vx: number;
@@ -45,10 +69,12 @@ interface Projectile {
     life: number;
     hit: boolean;
     spin: number;
+    damage: number;
 }
 
 /**
- * 环绕武器始终留在身边自转；攻击时生成副本子弹射向敌人，命中或飞出后销毁。
+ * 环绕武器始终留在身边自转；装备最多 5 把，均分周身互不重叠。
+ * 各自独立 CD；敌入范围则复制子弹射向该武器索敌目标。
  */
 @ccclass('WeaponOrbitAttack')
 export class WeaponOrbitAttack extends Component {
@@ -80,90 +106,135 @@ export class WeaponOrbitAttack extends Component {
     @property
     projectileLife = 1.4;
 
-    private _orbitNode: Node | null = null;
-    private _label: Label | null = null;
-    private _sprite: Sprite | null = null;
-    private _stats: StarterWeaponStats = statsFromDef(WeaponCatalog.pickRandom('zheng_hang'));
+    private readonly _slots: OrbitSlot[] = [];
     private _angle = 0;
     private _spin = 0;
-    private _cd = 0.15;
-    private _cdTotal = 0.15;
     private readonly _projectiles: Projectile[] = [];
     private readonly _tmp = new Vec3();
     private readonly _world = new Vec3();
     private readonly _local = new Vec3();
     private _onHit: ((damage: number, worldX: number, worldY: number) => void) | null = null;
     private _spriteFrameSrc: Sprite | null = null;
-    /** 升级卡：武器伤害加成 */
     private _damageBonusPct = 0;
-    /** 升级卡：攻速加成（缩短 CD） */
     private _attackSpeedPct = 0;
+    private _orbitRoot: Node | null = null;
 
+    /**
+     * 初始化回调 / 贴图源；可选传入开局单把或列表。
+     * 多武器请随后调用 setEquippedWeapons。
+     */
     public configure(
         heroId: string,
         onHit?: (damage: number, worldX: number, worldY: number) => void,
         spriteSrc?: Sprite | null,
         weapon?: WeaponDef | null,
     ): void {
-        const def = weapon ?? WeaponCatalog.pickRandom(heroId);
-        this._stats = statsFromDef(def);
-        // 仅在显式传入时更新；换枪重配时保留原 onHit
         if (onHit) {
             this._onHit = onHit;
         }
         if (spriteSrc) {
             this._spriteFrameSrc = spriteSrc;
         }
-        this.clearProjectiles();
-        this.ensureOrbitVisual();
-        this._cdTotal = 0.15;
-        this._cd = 0.15;
+        if (weapon) {
+            this.setEquippedWeapons([{ def: weapon, quality: 'fan' }]);
+        } else if (this._slots.length === 0) {
+            this.setEquippedWeapons([{ def: WeaponCatalog.pickRandom(heroId), quality: 'fan' }]);
+        }
     }
 
-    /** 当前环绕武器 id（背包/类型上限用） */
+    /** 按装备栏同步环绕武器（最多 5；均分 360°） */
+    public setEquippedWeapons(specs: OrbitWeaponSpec[]): void {
+        const list = specs.slice(0, MAX_ORBIT).filter((s) => !!s?.def);
+        this.clearProjectiles();
+        this.ensureOrbitRoot();
+        // 尽量复用节点，避免闪烁
+        while (this._slots.length > list.length) {
+            const dead = this._slots.pop()!;
+            if (dead.node?.isValid) dead.node.destroy();
+        }
+        for (let i = 0; i < list.length; i++) {
+            const spec = list[i];
+            const stats = statsFromDef(spec.def);
+            const quality = spec.quality ?? 'fan';
+            let slot = this._slots[i];
+            if (!slot) {
+                const node = this.createWeaponNode(`OrbitWeapon_${i}`, this._orbitRoot!);
+                slot = {
+                    stats,
+                    quality,
+                    node,
+                    sprite: node.getComponent(Sprite),
+                    label: node.getChildByName('Tag')?.getComponent(Label) ?? null,
+                    cd: 0.15,
+                    cdTotal: 0.15,
+                };
+                this._slots.push(slot);
+            } else {
+                slot.stats = stats;
+                slot.quality = quality;
+                slot.cd = Math.min(slot.cd, this.cooldownSeconds(stats));
+            }
+            this.applySlotLook(slot);
+        }
+        this.syncAllOrbitPositions();
+    }
+
+    public get equippedCount(): number {
+        return this._slots.length;
+    }
+
+    /** 当前主武器 id（开局同步背包用） */
     public get currentWeaponId(): string {
-        return this._stats.weaponId ?? '';
+        return this._slots[0]?.stats.weaponId ?? '';
     }
 
     public get displayName(): string {
-        return this._stats.displayName;
+        return this._slots[0]?.stats.displayName ?? '';
     }
 
     public get shortName(): string {
-        return this._stats.shortName;
+        return this._slots[0]?.stats.shortName ?? '';
     }
 
     public get weaponColor(): Color {
-        return this._stats.color;
+        return this._slots[0]?.stats.color ?? new Color(255, 200, 60, 255);
     }
 
-    /** 冷却进度：1=刚进入CD满遮罩，0=可用 */
+    /** CD 槽：取各枪最长剩余进度（有任一在 CD 即显示） */
     public getCdProgress(): number {
-        if (this._cdTotal <= 0) return 0;
-        return Math.max(0, Math.min(1, this._cd / this._cdTotal));
+        let best = 0;
+        for (const s of this._slots) {
+            if (s.cdTotal <= 0) continue;
+            best = Math.max(best, Math.max(0, Math.min(1, s.cd / s.cdTotal)));
+        }
+        return best;
     }
 
     public getCdRemaining(): number {
-        return Math.max(0, this._cd);
+        let best = 0;
+        for (const s of this._slots) {
+            best = Math.max(best, s.cd);
+        }
+        return best;
     }
 
     public isOnCooldown(): boolean {
-        return this._cd > 0.02;
+        return this.getCdRemaining() > 0.02;
     }
 
     onLoad(): void {
-        this.ensureOrbitVisual();
+        this.ensureOrbitRoot();
     }
 
     onDestroy(): void {
         this.clearProjectiles();
-        if (this._orbitNode?.isValid) {
-            this._orbitNode.destroy();
+        this.clearSlots();
+        if (this._orbitRoot?.isValid) {
+            this._orbitRoot.destroy();
         }
-        this._orbitNode = null;
+        this._orbitRoot = null;
     }
 
-    /** 子弹/特效挂点（与英雄同层）；环绕武器本身挂在英雄节点下 */
     private resolveParent(): Node | null {
         if (this.visualParent?.isValid) {
             return this.visualParent;
@@ -171,12 +242,15 @@ export class WeaponOrbitAttack extends Component {
         return this.heroNode?.parent ?? null;
     }
 
-    /** 调试绘制：武器索敌/开火半径（像素） */
+    /** 调试绘制：取已装备中最远攻击半径 */
     public getAttackRangePx(): number {
-        return this.attackRangePx();
+        let best = 0;
+        for (const s of this._slots) {
+            best = Math.max(best, s.stats.rangeUnits * UNIT_TO_PX);
+        }
+        return best > 0 ? best : 2.2 * UNIT_TO_PX;
     }
 
-    /** 环绕中心：英雄身体中心相对英雄节点本地坐标（Spine 脚点会抬到躯干） */
     private heroCenterLocal(out: Vec3): void {
         out.set(0, 0, 0);
         if (!this.heroNode?.isValid) {
@@ -193,6 +267,29 @@ export class WeaponOrbitAttack extends Component {
         this._projectiles.length = 0;
     }
 
+    private clearSlots(): void {
+        for (const s of this._slots) {
+            if (s.node?.isValid) s.node.destroy();
+        }
+        this._slots.length = 0;
+    }
+
+    private ensureOrbitRoot(): void {
+        if (!this.heroNode?.isValid) {
+            return;
+        }
+        if (this._orbitRoot?.isValid) {
+            if (this._orbitRoot.parent !== this.heroNode) {
+                this._orbitRoot.setParent(this.heroNode);
+            }
+            return;
+        }
+        const root = new Node('OrbitWeapons');
+        root.layer = this.heroNode.layer;
+        this.heroNode.addChild(root);
+        this._orbitRoot = root;
+    }
+
     private createWeaponNode(name: string, parent: Node): Node {
         const n = new Node(name);
         n.layer = parent.layer;
@@ -206,109 +303,98 @@ export class WeaponOrbitAttack extends Component {
         if (src?.spriteFrame) {
             sp.spriteFrame = src.spriteFrame;
         }
-        sp.color = this._stats.color;
+        sp.color = Color.WHITE;
 
         const tag = new Node('Tag');
         tag.layer = n.layer;
         tag.addComponent(UITransform).setContentSize(40, 28);
         const lab = tag.addComponent(Label);
-        lab.string = this._stats.shortName;
-        lab.fontSize = 22;
-        lab.lineHeight = 28;
+        lab.string = '';
+        lab.fontSize = 20;
+        lab.lineHeight = 26;
         lab.color = Color.BLACK;
         n.addChild(tag);
         parent.addChild(n);
         return n;
     }
 
-    private ensureOrbitVisual(): void {
-        if (!this.heroNode?.isValid) {
-            return;
+    private applySlotLook(slot: OrbitSlot): void {
+        if (slot.sprite) {
+            slot.sprite.color = slot.stats.color;
         }
-        // 环绕武器挂在英雄节点下，保证始终以角色为中心（不吃 GameLayer/Room 坐标系差）
-        if (this._orbitNode?.isValid) {
-            if (this._orbitNode.parent !== this.heroNode) {
-                this._orbitNode.setParent(this.heroNode);
-            }
-            this.applyOrbitLook();
-            return;
-        }
-        const n = this.createWeaponNode('OrbitWeapon', this.heroNode);
-        this._orbitNode = n;
-        this._sprite = n.getComponent(Sprite);
-        this._label = n.getChildByName('Tag')?.getComponent(Label) ?? null;
-        this.applyOrbitLook();
-        this.syncOrbitPosition();
-    }
-
-    private applyOrbitLook(): void {
-        if (this._sprite) {
-            this._sprite.color = this._stats.color;
-        }
-        if (this._label) {
-            this._label.string = this._stats.shortName;
+        if (slot.label) {
+            slot.label.string = slot.stats.shortName;
         }
     }
 
-    private orbitOffset(out: Vec3): void {
-        const rad = (this._angle * Math.PI) / 180;
-        out.set(Math.cos(rad) * this.orbitRadius, Math.sin(rad) * this.orbitRadius, 0);
+    /** n 把武器均分 360°，保证不重叠；5 把正好覆盖周身 */
+    private slotBaseAngle(index: number): number {
+        const n = Math.max(1, this._slots.length);
+        return (360 / n) * index;
     }
 
-    private syncOrbitPosition(): void {
-        if (!this._orbitNode || !this.heroNode) return;
-        if (this._orbitNode.parent !== this.heroNode) {
-            this._orbitNode.setParent(this.heroNode);
+    private syncAllOrbitPositions(): void {
+        if (!this.heroNode?.isValid || !this._orbitRoot?.isValid) return;
+        if (this._orbitRoot.parent !== this.heroNode) {
+            this._orbitRoot.setParent(this.heroNode);
         }
-        this.orbitOffset(this._tmp);
         this.heroCenterLocal(this._local);
-        this._orbitNode.setPosition(
-            this._tmp.x + this._local.x,
-            this._tmp.y + this._local.y,
-            0,
-        );
-        this._orbitNode.setRotationFromEuler(0, 0, this._spin);
+        this._orbitRoot.setPosition(this._local.x, this._local.y, 0);
+
+        for (let i = 0; i < this._slots.length; i++) {
+            const slot = this._slots[i];
+            if (!slot.node?.isValid) continue;
+            const ang = this._angle + this.slotBaseAngle(i);
+            const rad = (ang * Math.PI) / 180;
+            slot.node.setPosition(
+                Math.cos(rad) * this.orbitRadius,
+                Math.sin(rad) * this.orbitRadius,
+                0,
+            );
+            slot.node.setRotationFromEuler(0, 0, this._spin);
+        }
     }
 
     update(dt: number): void {
         if (!this.heroNode?.isValid) {
             return;
         }
-        this.ensureOrbitVisual();
-        this._cd = Math.max(0, this._cd - dt);
+        this.ensureOrbitRoot();
         this._angle += this.orbitSpeedDeg * dt;
         this._spin = (this._spin + this.selfSpinDeg * dt) % 360;
-        if (this._orbitNode?.isValid) {
-            this.syncOrbitPosition();
-        }
-        if (this._cd <= 0) {
-            this.tryFireProjectile();
+        this.syncAllOrbitPositions();
+
+        for (const slot of this._slots) {
+            slot.cd = Math.max(0, slot.cd - dt);
+            if (slot.cd <= 0) {
+                this.tryFireFromSlot(slot);
+            }
         }
         this.updateProjectiles(dt);
     }
 
-    private attackRangePx(): number {
-        return this._stats.rangeUnits * UNIT_TO_PX;
-    }
-
-    /** 由导演在选卡后同步升级加成 */
     public applyUpgradeMods(damagePct: number, attackSpeedPct: number): void {
         this._damageBonusPct = Math.max(0, damagePct);
         this._attackSpeedPct = Math.max(0, attackSpeedPct);
     }
 
-    private damageAmount(): number {
-        return Math.round(this.baseDamage * this._stats.damageCoeff * (1 + this._damageBonusPct));
+    private damageAmount(slot: OrbitSlot): number {
+        const q = QUALITY_DMG[slot.quality] ?? 1;
+        return Math.round(
+            this.baseDamage * slot.stats.damageCoeff * q * (1 + this._damageBonusPct),
+        );
     }
 
-    private cooldownSeconds(): number {
+    private cooldownSeconds(stats: StarterWeaponStats): number {
         const spd = 1 + this._attackSpeedPct;
-        return this._stats.cooldown / Math.max(0.25, spd);
+        return stats.cooldown / Math.max(0.25, spd);
     }
 
-    private tryFireProjectile(): void {
-        const enemy = this.findNearestEnemy(this.attackRangePx());
-        if (!enemy || !this._orbitNode?.isValid) {
+    private tryFireFromSlot(slot: OrbitSlot): void {
+        if (!slot.node?.isValid) return;
+        const rangePx = slot.stats.rangeUnits * UNIT_TO_PX;
+        const enemy = this.findNearestEnemy(rangePx);
+        if (!enemy) {
             return;
         }
         const parent = this.resolveParent();
@@ -316,9 +402,13 @@ export class WeaponOrbitAttack extends Component {
             return;
         }
 
-        // 环绕武器不消失：复制一份射出去（挂到与英雄同层，避免跟着英雄转）
         const projNode = this.createWeaponNode('WeaponProjectile', parent);
-        this._orbitNode.getWorldPosition(this._world);
+        const projSp = projNode.getComponent(Sprite);
+        if (projSp) projSp.color = slot.stats.color;
+        const projLab = projNode.getChildByName('Tag')?.getComponent(Label);
+        if (projLab) projLab.string = slot.stats.shortName;
+
+        slot.node.getWorldPosition(this._world);
         parent.inverseTransformPoint(this._tmp, this._world);
         projNode.setPosition(this._tmp);
         projNode.setRotationFromEuler(0, 0, this._spin);
@@ -338,9 +428,10 @@ export class WeaponOrbitAttack extends Component {
             life: this.projectileLife,
             hit: false,
             spin: this._spin,
+            damage: this.damageAmount(slot),
         });
-        this._cdTotal = this.cooldownSeconds();
-        this._cd = this._cdTotal;
+        slot.cdTotal = this.cooldownSeconds(slot.stats);
+        slot.cd = slot.cdTotal;
     }
 
     private findNearestEnemy(rangePx: number): EnemyView | null {
@@ -393,13 +484,11 @@ export class WeaponOrbitAttack extends Component {
                     const dy = this._local.y - this._tmp.y;
                     if (dx * dx + dy * dy <= 42 * 42) {
                         p.hit = true;
-                        const dmg = this.damageAmount();
-                        // 击杀会销毁节点：先缓存世界坐标再结算伤害
                         child.getWorldPosition(this._world);
                         const wx = this._world.x;
                         const wy = this._world.y;
-                        e.takeDamage(dmg);
-                        this._onHit?.(dmg, wx, wy);
+                        e.takeDamage(p.damage);
+                        this._onHit?.(p.damage, wx, wy);
                         break;
                     }
                 }
