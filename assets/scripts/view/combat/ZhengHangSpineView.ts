@@ -7,7 +7,6 @@ import {
     UITransform,
     Vec3,
     sp,
-    executeInEditMode,
 } from 'cc';
 import { HeroMotor } from '../../game/HeroMotor';
 import { EnemyView } from './EnemyView';
@@ -34,7 +33,6 @@ const ANIM = {
  * - 本资源 atlas 默认立绘朝右；左侧目标时对 Spine 节点做 X 镜像
  */
 @ccclass('ZhengHangSpineView')
-@executeInEditMode(true)
 export class ZhengHangSpineView extends Component {
     @property(HeroMotor)
     motor: HeroMotor | null = null;
@@ -172,9 +170,7 @@ export class ZhengHangSpineView extends Component {
             this._skeleton = sk;
             sk.premultipliedAlpha = false;
             this._ready = true;
-            if (!EDITOR_NOT_PREVIEW()) {
-                this.playLoop(ANIM.idle);
-            }
+            this.playLoop(ANIM.idle);
             return;
         }
         this.loadSkeleton();
@@ -322,19 +318,5 @@ export class ZhengHangSpineView extends Component {
         }
         this._current = name;
         this._skeleton.setAnimation(0, name, loop);
-    }
-}
-
-/** 编辑器预览态探测（避免预览里强制切动画刷屏） */
-function EDITOR_NOT_PREVIEW(): boolean {
-    // 运行时无 EDITOR 常量时当作非编辑器
-    try {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const ed = (globalThis as any).CC_EDITOR;
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const prev = (globalThis as any).CC_PREVIEW;
-        return !!ed && !prev;
-    } catch {
-        return false;
     }
 }
