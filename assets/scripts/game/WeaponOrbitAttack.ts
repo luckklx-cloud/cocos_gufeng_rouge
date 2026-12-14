@@ -8,6 +8,7 @@ import {
     UITransform,
     Vec3,
 } from 'cc';
+import { resolveActorBodyCenterWorld } from '../view/combat/actorBodyCenter';
 import { EnemyView } from '../view/combat/EnemyView';
 
 const { ccclass, property } = _decorator;
@@ -178,15 +179,14 @@ export class WeaponOrbitAttack extends Component {
         return this.attackRangePx();
     }
 
-    /** 角色内容中心相对节点原点的偏移（脚锚点角色会抬高） */
-    private heroCenterOffset(out: Vec3): void {
+    /** 环绕中心：英雄身体中心相对英雄节点本地坐标（Spine 脚点会抬到躯干） */
+    private heroCenterLocal(out: Vec3): void {
         out.set(0, 0, 0);
-        const ui = this.heroNode?.getComponent(UITransform);
-        if (!ui) {
+        if (!this.heroNode?.isValid) {
             return;
         }
-        out.x = (0.5 - ui.anchorPoint.x) * ui.contentSize.width;
-        out.y = (0.5 - ui.anchorPoint.y) * ui.contentSize.height;
+        resolveActorBodyCenterWorld(this.heroNode, this._world);
+        this.heroNode.inverseTransformPoint(out, this._world);
     }
 
     private clearProjectiles(): void {
@@ -264,7 +264,7 @@ export class WeaponOrbitAttack extends Component {
             this._orbitNode.setParent(this.heroNode);
         }
         this.orbitOffset(this._tmp);
-        this.heroCenterOffset(this._local);
+        this.heroCenterLocal(this._local);
         this._orbitNode.setPosition(
             this._tmp.x + this._local.x,
             this._tmp.y + this._local.y,
@@ -350,13 +350,13 @@ export class WeaponOrbitAttack extends Component {
         if (!this.enemyRoot || !this.heroNode) {
             return null;
         }
-        this.heroNode.getWorldPosition(this._world);
+        resolveActorBodyCenterWorld(this.heroNode, this._world);
         let best: EnemyView | null = null;
         let bestD = rangePx * rangePx;
         for (const child of this.enemyRoot.children) {
             const e = child.getComponent(EnemyView);
             if (!e?.alive) continue;
-            child.getWorldPosition(this._tmp);
+            resolveActorBodyCenterWorld(child, this._tmp);
             const d =
                 (this._tmp.x - this._world.x) ** 2 + (this._tmp.y - this._world.y) ** 2;
             if (d <= bestD) {

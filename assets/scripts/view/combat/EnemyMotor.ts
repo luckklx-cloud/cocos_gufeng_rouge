@@ -1,4 +1,5 @@
 import { _decorator, Component, Node, Vec3 } from 'cc';
+import { resolveActorBodyCenterWorld } from './actorBodyCenter';
 import { EnemyView } from './EnemyView';
 
 const { ccclass, property } = _decorator;
@@ -39,18 +40,24 @@ export class EnemyMotor extends Component {
             return;
         }
 
+        // 接触判定用身体中心（Spine 角色抬到躯干）；位移仍用节点原点
+        resolveActorBodyCenterWorld(this.node, this._world);
+        resolveActorBodyCenterWorld(this.target, this._targetWorld);
+        const cdx = this._targetWorld.x - this._world.x;
+        const cdy = this._targetWorld.y - this._world.y;
+        const contactLen = Math.sqrt(cdx * cdx + cdy * cdy);
+
+        this._contactCd = Math.max(0, this._contactCd - dt);
+        if (contactLen <= this.contactRadius && this._contactCd <= 0 && this.onContactHero) {
+            this.onContactHero(view.atk);
+            this._contactCd = this.contactInterval;
+        }
+
         this.node.getWorldPosition(this._world);
         this.target.getWorldPosition(this._targetWorld);
         const dx = this._targetWorld.x - this._world.x;
         const dy = this._targetWorld.y - this._world.y;
         const len = Math.sqrt(dx * dx + dy * dy);
-
-        this._contactCd = Math.max(0, this._contactCd - dt);
-        if (len <= this.contactRadius && this._contactCd <= 0 && this.onContactHero) {
-            this.onContactHero(view.atk);
-            this._contactCd = this.contactInterval;
-        }
-
         if (len < 8) {
             return;
         }

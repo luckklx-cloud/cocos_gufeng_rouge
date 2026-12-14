@@ -9,6 +9,7 @@ import {
 } from 'cc';
 import { isCombatDebugMode } from '../../game/DebugMode';
 import { WeaponOrbitAttack } from '../../game/WeaponOrbitAttack';
+import { resolveActorBodyCenterWorld, resolveActorBodyRadius } from './actorBodyCenter';
 import { EnemyMotor } from './EnemyMotor';
 import { EnemyView } from './EnemyView';
 
@@ -96,8 +97,8 @@ export class CombatDebugDraw extends Component {
         g.lineWidth = 2;
 
         if (this.heroNode?.isValid) {
-            this.contentCenterInParent(this.heroNode, parent, this._local);
-            const bodyR = this.bodyRadius(this.heroNode);
+            this.bodyCenterInParent(this.heroNode, parent, this._local);
+            const bodyR = resolveActorBodyRadius(this.heroNode);
             this.strokeCircle(g, this._local.x, this._local.y, bodyR, RED);
             const atkR = this.weaponAttack?.getAttackRangePx() ?? 0;
             if (atkR > 0) {
@@ -113,37 +114,16 @@ export class CombatDebugDraw extends Component {
             if (!child?.isValid || !child.active) continue;
             const view = child.getComponent(EnemyView);
             if (!view?.alive) continue;
-            this.contentCenterInParent(child, parent, this._local);
-            this.strokeCircle(g, this._local.x, this._local.y, this.bodyRadius(child), RED);
+            this.bodyCenterInParent(child, parent, this._local);
+            this.strokeCircle(g, this._local.x, this._local.y, resolveActorBodyRadius(child), RED);
             const motor = child.getComponent(EnemyMotor);
             const contactR = motor?.contactRadius ?? 52;
             this.strokeCircle(g, this._local.x, this._local.y, contactR, BLUE);
         }
     }
 
-    private bodyRadius(node: Node): number {
-        const ui = node.getComponent(UITransform);
-        if (!ui) {
-            return 40;
-        }
-        return Math.max(16, Math.min(ui.contentSize.width, ui.contentSize.height) * 0.45);
-    }
-
-    /** 节点内容中心转换到 drawParent 本地坐标 */
-    private contentCenterInParent(node: Node, parent: Node, out: Vec3): void {
-        const ui = node.getComponent(UITransform);
-        const ox = ui ? (0.5 - ui.anchorPoint.x) * ui.contentSize.width : 0;
-        const oy = ui ? (0.5 - ui.anchorPoint.y) * ui.contentSize.height : 0;
-        if (node.parent === parent) {
-            node.getPosition(out);
-            out.x += ox;
-            out.y += oy;
-            return;
-        }
-        node.getWorldPosition(this._world);
-        // 无旋转/缩放时本地偏移近似可直接加到世界坐标（本局 UI 层满足）
-        this._world.x += ox;
-        this._world.y += oy;
+    private bodyCenterInParent(node: Node, parent: Node, out: Vec3): void {
+        resolveActorBodyCenterWorld(node, this._world);
         parent.inverseTransformPoint(out, this._world);
     }
 
