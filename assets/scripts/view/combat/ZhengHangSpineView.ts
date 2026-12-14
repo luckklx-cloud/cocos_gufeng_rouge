@@ -30,7 +30,7 @@ const ANIM = {
  * 面向（重做）：
  * - 有存活怪：始终朝最近怪（本地/世界 X：怪左朝左、怪右朝右），移动中也一样
  * - 无怪：跟行走方向
- * - 本资源 atlas 默认立绘朝右；左侧目标时对 Spine 节点做 X 镜像
+ * - 本预制体默认立绘朝左；右侧目标时对 Spine 节点做 X 镜像
  */
 @ccclass('ZhengHangSpineView')
 export class ZhengHangSpineView extends Component {
@@ -50,10 +50,10 @@ export class ZhengHangSpineView extends Component {
 
     /**
      * 骨骼默认是否朝右。
-     * character_xiahouchun atlas 头/全身朝右；若改资源可在编辑器取消勾选。
+     * 预制体默认朝左；若改资源可在编辑器勾选。
      */
     @property
-    artFacesRight = true;
+    artFacesRight = false;
 
     private _skeleton: sp.Skeleton | null = null;
     private _spineNode: Node | null = null;
