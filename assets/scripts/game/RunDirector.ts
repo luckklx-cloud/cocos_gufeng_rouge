@@ -745,18 +745,54 @@ export class RunDirector extends Component {
 
     private applyDoorVisibility(open: boolean): void {
         this._doorsOpen = open;
+        const floor = RunSession.ensureFloor();
         for (const dir of ALL_DIRS) {
             const n = this._doorNodes[dir];
             if (!n?.isValid) continue;
             const active = this._activeDoors.indexOf(dir) >= 0;
             n.active = active;
             if (!active) continue;
+            const toBoss = floor.isNeighborBoss(dir);
             const sp = n.getComponent(Sprite);
             if (sp) {
-                sp.color = open ? new Color(120, 200, 120, 255) : new Color(120, 95, 70, 180);
+                if (toBoss) {
+                    // Boss 门：开门金红、未开深紫
+                    sp.color = open
+                        ? new Color(220, 70, 60, 255)
+                        : new Color(120, 50, 140, 200);
+                } else {
+                    sp.color = open
+                        ? new Color(120, 200, 120, 255)
+                        : new Color(120, 95, 70, 180);
+                }
             }
+            this.ensureBossDoorTag(n, toBoss);
         }
-        // 开门/击杀不再弹提示
+    }
+
+    /** 通往 Boss 房的门加「Boss」标签 */
+    private ensureBossDoorTag(door: Node, show: boolean): void {
+        let tag = door.getChildByName('BossTag');
+        if (!show) {
+            if (tag) tag.active = false;
+            return;
+        }
+        if (!tag) {
+            tag = new Node('BossTag');
+            tag.layer = door.layer;
+            tag.addComponent(UITransform).setContentSize(64, 28);
+            const lab = tag.addComponent(Label);
+            lab.string = 'Boss';
+            lab.fontSize = 20;
+            lab.lineHeight = 26;
+            lab.color = new Color(255, 220, 120, 255);
+            lab.isBold = true;
+            door.addChild(tag);
+            tag.setPosition(0, 0, 0);
+        }
+        tag.active = true;
+        const lab = tag.getComponent(Label);
+        if (lab) lab.string = 'Boss';
     }
 
     private spawnHeroAtEntry(): void {

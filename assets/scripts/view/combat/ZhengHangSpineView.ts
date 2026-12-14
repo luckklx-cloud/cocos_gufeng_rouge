@@ -14,11 +14,14 @@ import { resolveFaceSign } from './zhengHangFacing';
 
 const { ccclass, property } = _decorator;
 
-/** arts/characters 下各角色 Spine SkeletonData UUID */
+/**
+ * arts/characters 下各角色 Spine SkeletonData UUID。
+ * 苏墨 ↔ 顾无妄素材已对调：苏墨用 guanfeng，顾无妄用 zuoci_2。
+ */
 export const HERO_SPINE_UUID: Record<string, string> = {
     zheng_hang: 'c8467a8f-555c-4b0f-ad8d-a849db07c158',
-    su_mo: '4c3c9b7c-7141-4e4d-982a-b83489db42f2',
-    gu_wu_wang: '5da13a7a-ee77-4006-b582-9e5a1d7e5993',
+    su_mo: '5da13a7a-ee77-4006-b582-9e5a1d7e5993',
+    gu_wu_wang: '4c3c9b7c-7141-4e4d-982a-b83489db42f2',
 };
 
 const ANIM = {
@@ -65,6 +68,9 @@ export class ZhengHangSpineView extends Component {
     private _skillPlaying = false;
     private _current = '';
     private _faceSign = 1;
+    /** 异步加载世代号：避免选苏墨后郑夯回调覆盖 */
+    private _loadToken = 0;
+    private _configured = false;
     private readonly _heroWorld = new Vec3();
     private readonly _enemyWorld = new Vec3();
     private readonly _heroLocal = new Vec3();
@@ -73,7 +79,17 @@ export class ZhengHangSpineView extends Component {
     onLoad(): void {
         this.hideLegacySprite();
         this.ensureSpineNode();
-        this.bindOrLoadSkeleton();
+        // 不在此处默认加载郑夯：等 RunDirector.configureHero，避免竞态覆盖
+        if (this._configured) {
+            return;
+        }
+        const sk = this._spineNode?.getComponent(sp.Skeleton);
+        if (sk?.skeletonData) {
+            this._skeleton = sk;
+            sk.premultipliedAlpha = false;
+            this._ready = true;
+            this.playLoop(ANIM.idle);
+        }
     }
 
     onEnable(): void {
@@ -139,12 +155,13 @@ export class ZhengHangSpineView extends Component {
         }
     }
 
-    /** 按角色切换骨骼；uuid 变化时重新加载 */
+    /** 按角色切换骨骼；uuid 变化时重新加载（带加载世代，防异步回写错角） */
     public configureHero(heroId: string): void {
         const uuid = HERO_SPINE_UUID[heroId];
         if (!uuid) {
             return;
         }
+        this._configured = true;
         if (this.skeletonUuid === uuid && this._ready && this._skeleton?.skeletonData) {
             return;
         }
@@ -183,27 +200,15 @@ export class ZhengHangSpineView extends Component {
         this.applyFaceScale(this._faceSign);
     }
 
-    /** 优先用预制体上已挂好的 Skeleton（编辑器可预览）；否则运行时加载 */
-    private bindOrLoadSkeleton(): void {
-        if (!this._spineNode) {
-            this.ensureSpineNode();
-        }
-        const node = this._spineNode!;
-        let sk = node.getComponent(sp.Skeleton);
-        if (sk?.skeletonData) {
-            this._skeleton = sk;
-            sk.premultipliedAlpha = false;
-            this._ready = true;
-            this.playLoop(ANIM.idle);
-            return;
-        }
-        this.loadSkeleton();
-    }
-
     private loadSkeleton(): void {
-        assetManager.loadAny({ uuid: this.skeletonUuid }, (err, data) => {
+        const wantUuid = this.skeletonUuid;
+        const token = ++this._loadToken;
+        assetManager.loadAny({ uuid: wantUuid }, (err, data) => {
+            if (token !== this._loadToken || this.skeletonUuid !== wantUuid) {
+                return;
+            }
             if (err || !data || !this.isValid) {
-                console.warn('[ZhengHangSpineView] Spine 加载失败', this.skeletonUuid, err);
+                console.warn('[ZhengHangSpineView] Spine 加载失败', wantUuid, err);
                 return;
             }
             if (!this._spineNode?.isValid) {
@@ -218,6 +223,7 @@ export class ZhengHangSpineView extends Component {
             sk.premultipliedAlpha = false;
             this._skeleton = sk;
             this._ready = true;
+            this._current = '';
             this.playLoop(ANIM.idle);
             this.syncFacing(true);
         });

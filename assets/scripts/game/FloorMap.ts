@@ -132,6 +132,13 @@ export class FloorMap {
         return this.rooms.get(this.currentKey)!;
     }
 
+    /** 某方向邻房是否 Boss（用于门上特殊标记） */
+    isNeighborBoss(dir: DoorDir): boolean {
+        const key = this.current.links[dir];
+        if (!key) return false;
+        return this.rooms.get(key)?.kind === 'boss';
+    }
+
     /** 当前房可显示的门方向（必须有邻房） */
     doorDirs(): DoorDir[] {
         return Object.keys(this.current.links) as DoorDir[];

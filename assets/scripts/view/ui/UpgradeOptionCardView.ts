@@ -3,6 +3,7 @@ import {
     Button,
     Color,
     Component,
+    Graphics,
     Label,
     Node,
     Sprite,
@@ -14,7 +15,8 @@ const { ccclass, property } = _decorator;
 export type UpgradeCardRarityVisual = 'fan' | 'liang' | 'qi';
 
 /**
- * 升级选项卡预制体视图：带卡面背景 / 稀有度色带 / 标题 / 描述，不是纯文字。
+ * 升级选项卡：黑色卡面 + 稀有度色带 + 标题/描述。
+ * 色块用 Graphics 填充（无 spriteFrame 的 Sprite 在预览里不可见）。
  */
 @ccclass('UpgradeOptionCardView')
 export class UpgradeOptionCardView extends Component {
@@ -38,6 +40,11 @@ export class UpgradeOptionCardView extends Component {
 
     private _built = false;
     private _onClick: (() => void) | null = null;
+    private _frameG: Graphics | null = null;
+    private _bgG: Graphics | null = null;
+    private _barG: Graphics | null = null;
+    private _frameColor = new Color(70, 75, 85, 255);
+    private _barColor = new Color(120, 130, 140, 255);
 
     public bindClick(onClick: () => void): void {
         this.ensureBuilt();
@@ -55,61 +62,62 @@ export class UpgradeOptionCardView extends Component {
         desc: string,
     ): void {
         this.ensureBuilt();
-        const barColor =
+        this._barColor =
             rarity === 'qi'
                 ? new Color(140, 80, 200, 255)
                 : rarity === 'liang'
                   ? new Color(60, 120, 200, 255)
                   : new Color(120, 130, 140, 255);
-        const frameColor =
+        this._frameColor =
             rarity === 'qi'
                 ? new Color(90, 50, 130, 255)
                 : rarity === 'liang'
                   ? new Color(40, 80, 140, 255)
                   : new Color(70, 75, 85, 255);
-        if (this.rarityBar) this.rarityBar.color = barColor;
-        if (this.frame) this.frame.color = frameColor;
+        this.paintFrame(this._frameColor);
+        this.paintBar(this._barColor);
+        if (this.rarityBar) this.rarityBar.color = this._barColor;
+        if (this.frame) this.frame.color = this._frameColor;
         if (this.rarityLabel) this.rarityLabel.string = rarityText;
         if (this.titleLabel) this.titleLabel.string = title;
         if (this.descLabel) this.descLabel.string = desc;
     }
 
     public ensureBuilt(): void {
-        if (this._built && this.background && this.titleLabel && this.descLabel) {
+        if (this._built && this._bgG && this.titleLabel && this.descLabel) {
+            this.paintBackground();
             return;
         }
         const rootUi = this.getComponent(UITransform) ?? this.addComponent(UITransform);
         rootUi.setContentSize(230, 300);
 
-        // 外框
+        // 外框（深色）
         let frameN = this.node.getChildByName('Frame');
         if (!frameN) {
             frameN = new Node('Frame');
             frameN.layer = this.node.layer;
             frameN.addComponent(UITransform).setContentSize(230, 300);
-            const sp = frameN.addComponent(Sprite);
-            sp.sizeMode = Sprite.SizeMode.CUSTOM;
-            sp.color = new Color(70, 75, 85, 255);
             this.node.addChild(frameN);
             frameN.setSiblingIndex(0);
         }
+        this._frameG = frameN.getComponent(Graphics) ?? frameN.addComponent(Graphics);
         this.frame = frameN.getComponent(Sprite);
+        this.paintFrame(this._frameColor);
 
-        // 卡面背景（比外框略小，形成描边）
+        // 黑色卡面（Graphics，确保可见）
         let bgN = this.node.getChildByName('Background');
         if (!bgN) {
             bgN = new Node('Background');
             bgN.layer = this.node.layer;
             bgN.addComponent(UITransform).setContentSize(214, 284);
-            const sp = bgN.addComponent(Sprite);
-            sp.sizeMode = Sprite.SizeMode.CUSTOM;
-            sp.color = new Color(0, 0, 0, 255); // 黑色卡面背景
             this.node.addChild(bgN);
-        } else {
-            const sp = bgN.getComponent(Sprite);
-            if (sp) sp.color = new Color(0, 0, 0, 255);
         }
-        this.background = bgN.getComponent(Sprite);
+        // 关掉无贴图的 Sprite，避免挡住/误导
+        const legacyBg = bgN.getComponent(Sprite);
+        if (legacyBg) legacyBg.enabled = false;
+        this.background = legacyBg;
+        this._bgG = bgN.getComponent(Graphics) ?? bgN.addComponent(Graphics);
+        this.paintBackground();
 
         // 顶部稀有度色带
         let barN = this.node.getChildByName('RarityBar');
@@ -117,13 +125,14 @@ export class UpgradeOptionCardView extends Component {
             barN = new Node('RarityBar');
             barN.layer = this.node.layer;
             barN.addComponent(UITransform).setContentSize(214, 36);
-            const sp = barN.addComponent(Sprite);
-            sp.sizeMode = Sprite.SizeMode.CUSTOM;
-            sp.color = new Color(120, 130, 140, 255);
             barN.setPosition(0, 124, 0);
             this.node.addChild(barN);
         }
-        this.rarityBar = barN.getComponent(Sprite);
+        const legacyBar = barN.getComponent(Sprite);
+        if (legacyBar) legacyBar.enabled = false;
+        this.rarityBar = legacyBar;
+        this._barG = barN.getComponent(Graphics) ?? barN.addComponent(Graphics);
+        this.paintBar(this._barColor);
 
         let rarityLabN = barN.getChildByName('RarityLabel');
         if (!rarityLabN) {
@@ -139,7 +148,6 @@ export class UpgradeOptionCardView extends Component {
         }
         this.rarityLabel = rarityLabN.getComponent(Label);
 
-        // 标题
         let titleN = this.node.getChildByName('Title');
         if (!titleN) {
             titleN = new Node('Title');
@@ -154,25 +162,28 @@ export class UpgradeOptionCardView extends Component {
             lab.overflow = Label.Overflow.SHRINK;
             titleN.setPosition(0, 60, 0);
             this.node.addChild(titleN);
-        } else if (titleN.getComponent(Label)) {
-            titleN.getComponent(Label)!.color = new Color(245, 235, 210, 255);
+        } else {
+            const lab = titleN.getComponent(Label);
+            if (lab) lab.color = new Color(245, 235, 210, 255);
         }
         this.titleLabel = titleN.getComponent(Label);
 
-        // 分隔线形态（细条）
         let lineN = this.node.getChildByName('Divider');
         if (!lineN) {
             lineN = new Node('Divider');
             lineN.layer = this.node.layer;
             lineN.addComponent(UITransform).setContentSize(180, 3);
-            const sp = lineN.addComponent(Sprite);
-            sp.sizeMode = Sprite.SizeMode.CUSTOM;
-            sp.color = new Color(160, 140, 110, 200);
             lineN.setPosition(0, 28, 0);
             this.node.addChild(lineN);
         }
+        const lineG = lineN.getComponent(Graphics) ?? lineN.addComponent(Graphics);
+        lineG.clear();
+        lineG.fillColor = new Color(160, 140, 110, 200);
+        lineG.rect(-90, -1.5, 180, 3);
+        lineG.fill();
+        const legacyLine = lineN.getComponent(Sprite);
+        if (legacyLine) legacyLine.enabled = false;
 
-        // 描述
         let descN = this.node.getChildByName('Desc');
         if (!descN) {
             descN = new Node('Desc');
@@ -187,8 +198,9 @@ export class UpgradeOptionCardView extends Component {
             lab.overflow = Label.Overflow.SHRINK;
             descN.setPosition(0, -50, 0);
             this.node.addChild(descN);
-        } else if (descN.getComponent(Label)) {
-            descN.getComponent(Label)!.color = new Color(210, 205, 195, 255);
+        } else {
+            const lab = descN.getComponent(Label);
+            if (lab) lab.color = new Color(210, 205, 195, 255);
         }
         this.descLabel = descN.getComponent(Label);
 
@@ -198,7 +210,30 @@ export class UpgradeOptionCardView extends Component {
         this._built = true;
     }
 
-    /** 创建一张选项卡节点（供面板实例化三张） */
+    private paintBackground(): void {
+        if (!this._bgG) return;
+        this._bgG.clear();
+        this._bgG.fillColor = new Color(0, 0, 0, 255);
+        this._bgG.rect(-107, -142, 214, 284);
+        this._bgG.fill();
+    }
+
+    private paintFrame(color: Color): void {
+        if (!this._frameG) return;
+        this._frameG.clear();
+        this._frameG.fillColor = color;
+        this._frameG.rect(-115, -150, 230, 300);
+        this._frameG.fill();
+    }
+
+    private paintBar(color: Color): void {
+        if (!this._barG) return;
+        this._barG.clear();
+        this._barG.fillColor = color;
+        this._barG.rect(-107, -18, 214, 36);
+        this._barG.fill();
+    }
+
     public static create(parent: Node, name: string): UpgradeOptionCardView {
         let node = parent.getChildByName(name);
         if (!node) {
