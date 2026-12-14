@@ -48,4 +48,33 @@ export class BackpackLogic {
     get bagUsed(): number {
         return this.bag.filter((x) => !!x).length;
     }
+
+    /** 装备+背包中出现过的武器类型 id（用于类型上限 5） */
+    ownedWeaponTypeIds(): string[] {
+        const ids = new Set<string>();
+        for (const it of this.equip) {
+            if (it) ids.add(it.id);
+        }
+        for (const it of this.bag) {
+            if (it) ids.add(it.id);
+        }
+        return [...ids];
+    }
+
+    /**
+     * 获得武器：优先空装备栏，否则进背包。
+     * 满包返回 false（draft-backpack：不再接受新武器）。
+     */
+    tryAcquire(item: BackpackWeaponItem): { ok: boolean; where: 'equip' | 'bag' | 'full' } {
+        for (let i = 0; i < this.equip.length; i++) {
+            if (!this.equip[i]) {
+                this.equip[i] = item;
+                return { ok: true, where: 'equip' };
+            }
+        }
+        if (this.tryAddToBag(item)) {
+            return { ok: true, where: 'bag' };
+        }
+        return { ok: false, where: 'full' };
+    }
 }

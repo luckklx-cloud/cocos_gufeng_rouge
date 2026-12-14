@@ -42,6 +42,7 @@ import { CombatDebugDraw } from '../view/combat/CombatDebugDraw';
 import type { HeroConfig, MonsterConfig } from '../data/ConfigTypes';
 import { UpgradePickLogic, type RolledUpgradeCard, type RunUpgradeMods } from '../logic/UpgradePickLogic';
 import { BackpackLogic } from '../logic/BackpackLogic';
+import { WeaponCatalog } from '../data/WeaponCatalog';
 
 const { ccclass, property } = _decorator;
 
@@ -422,9 +423,11 @@ export class RunDirector extends Component {
             ? ConfigRepository.getGameConst().maxEquippedWeapons
             : 5;
         this._backpack = new BackpackLogic(cap, slots);
+        // 开局武器已在 wireWeaponAttack 随机并发装；此处与环绕武器同步入装备栏
+        const wid = this._weaponAtk?.currentWeaponId || 'kai_shan_fu';
         const name = this._weaponAtk?.displayName ?? '开山斧';
         this._backpack.equipStarter({
-            id: 'starter',
+            id: wid,
             displayName: name,
             quality: 'fan',
         });
@@ -463,6 +466,8 @@ export class RunDirector extends Component {
             this.doorLeft?.getComponent(Sprite) ??
             this.heroNode?.getComponent(Sprite) ??
             null;
+        // 选角时从本角 9 种武器中随机发 1 把凡品（draft-weapons.md）
+        const starter = WeaponCatalog.pickRandom(RunSession.selectedHeroId);
         atk.configure(
             RunSession.selectedHeroId,
             () => {
@@ -471,6 +476,7 @@ export class RunDirector extends Component {
                 this.emitHeroBars();
             },
             spriteSrc,
+            starter,
         );
         atk.applyUpgradeMods(this._upgradeMods.weaponDamagePct, this._upgradeMods.attackSpeedPct);
         this._weaponAtk = atk;
@@ -1027,12 +1033,13 @@ export class RunDirector extends Component {
             this._upgradeMods,
             ConfigRepository.getUpgradeCards(),
             maxStacks,
+            this._backpack.ownedWeaponTypeIds(),
         );
         this.setGamePaused('upgrade', true);
         this._upgradePanel?.show(
             this._upgradeChoices.map((c) => ({
                 rarity: c.rarity,
-                rarityText: c.rarityText,
+                rarityText: c.kind === 'weapon' ? `武·${c.rarityText}` : c.rarityText,
                 title: c.title,
                 desc: c.desc,
             })),
@@ -1043,14 +1050,47 @@ export class RunDirector extends Component {
     private onUpgradePicked(index: number): void {
         const card = this._upgradeChoices[index] ?? this._upgradeChoices[0];
         if (card) {
-            UpgradePickLogic.apply(card, this._upgradeMods);
-            this._heroRuntime?.syncFromMods();
-            this._weaponAtk?.applyUpgradeMods(
-                this._upgradeMods.weaponDamagePct,
-                this._upgradeMods.attackSpeedPct,
-            );
-            this.emitHeroBars();
-            this.setHint(`获得：${card.def.name}`);
+            if (card.kind === 'weapon' && card.weapon) {
+                const got = this._backpack.tryAcquire({
+                    id: card.weapon.id,
+                    displayName: card.weapon.name,
+                    quality: card.rarity,
+                });
+                UpgradePickLogic.apply(card, this._upgradeMods);
+                if (!got.ok) {
+                    this.setHint(`背包已满，无法获得：${card.weapon.name}`);
+                } else {
+                    // 新装备进栏时，环绕表现切到该武器（多武器环绕后续再扩）
+                    if (got.where === 'equip') {
+                        this._weaponAtk?.configure(
+                            RunSession.selectedHeroId,
+                            undefined,
+                            this.doorLeft?.getComponent(Sprite) ??
+                                this.heroNode?.getComponent(Sprite) ??
+                                null,
+                            card.weapon,
+                        );
+                        this._weaponAtk?.applyUpgradeMods(
+                            this._upgradeMods.weaponDamagePct,
+                            this._upgradeMods.attackSpeedPct,
+                        );
+                    }
+                    this.setHint(
+                        got.where === 'equip'
+                            ? `装备武器：${card.weapon.name}（${card.rarityText}）`
+                            : `武器入包：${card.weapon.name}（${card.rarityText}）`,
+                    );
+                }
+            } else {
+                UpgradePickLogic.apply(card, this._upgradeMods);
+                this._heroRuntime?.syncFromMods();
+                this._weaponAtk?.applyUpgradeMods(
+                    this._upgradeMods.weaponDamagePct,
+                    this._upgradeMods.attackSpeedPct,
+                );
+                this.emitHeroBars();
+                this.setHint(`获得：${card.def.name}`);
+            }
         }
         this._upgradeQueue = Math.max(0, this._upgradeQueue - 1);
         this._upgradeChoices = [];

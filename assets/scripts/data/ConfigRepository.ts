@@ -7,6 +7,7 @@ import type {
     MonstersFile,
     UpgradeCardsFile,
 } from './ConfigTypes';
+import { WeaponCatalog, type WeaponsFile } from './WeaponCatalog';
 
 /**
  * 配置仓库：统一从 resources 加载 JSON，供逻辑/表现读取。
@@ -31,7 +32,7 @@ export class ConfigRepository {
      * 建议在启动场景调用，完成后再进主界面。
      */
     static preload(onComplete: (ok: boolean) => void): void {
-        let pending = 4;
+        let pending = 5;
         let okAll = true;
 
         const done = (ok: boolean) => {
@@ -94,6 +95,17 @@ export class ConfigRepository {
                 return;
             }
             this._upgradeCards = asset.json as UpgradeCardsFile;
+            done(true);
+        });
+
+        resources.load('configs/weapons', JsonAsset, (err, asset) => {
+            if (err || !asset) {
+                console.warn('[ConfigRepository] 加载 weapons 失败，将用 WeaponCatalog 兜底', err);
+                WeaponCatalog.setFile(null);
+                done(true);
+                return;
+            }
+            WeaponCatalog.setFile(asset.json as WeaponsFile);
             done(true);
         });
     }

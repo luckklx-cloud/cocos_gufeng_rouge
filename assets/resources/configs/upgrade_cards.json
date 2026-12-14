@@ -1,5 +1,6 @@
 {
   "specialtyWeight": 0.4,
+  "weaponCardWeight": 0.22,
   "rarityWeights": { "fan": 0.6, "liang": 0.3, "qi": 0.1 },
   "rarityLabels": { "fan": "凡", "liang": "良", "qi": "奇" },
   "common": [

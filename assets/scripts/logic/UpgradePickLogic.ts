@@ -1,16 +1,17 @@
 import type { UpgradeCardDef, UpgradeCardsFile, UpgradeRarity } from '../data/ConfigTypes';
+import { WeaponCatalog, type WeaponDef } from '../data/WeaponCatalog';
 
-/** 抽到的一张可选卡（含本次稀有度） */
+/** 抽到的一张可选卡（含本次稀有度；武器卡带 weapon） */
 export interface RolledUpgradeCard {
+    kind: 'stat' | 'weapon';
     def: UpgradeCardDef;
     rarity: UpgradeRarity;
     value: number;
-    /** 展示用稀有度字 */
     rarityText: string;
-    /** 卡名 */
     title: string;
-    /** 效果简述 */
     desc: string;
+    /** 武器卡时有值 */
+    weapon?: WeaponDef;
 }
 
 /** 局内升级加成（由选卡累加；表现层读取） */
@@ -21,65 +22,22 @@ export interface RunUpgradeMods {
     damageReducePct: number;
     qiGainPct: number;
     goldDropPct: number;
-    /** 专精等扩展字段，键为 effect 名 */
     extras: Record<string, number>;
-    /** 卡 ID → 叠层（伤害类最多 3） */
     stacks: Record<string, number>;
 }
 
 const FALLBACK: UpgradeCardsFile = {
     specialtyWeight: 0.4,
+    weaponCardWeight: 0.22,
     rarityWeights: { fan: 0.6, liang: 0.3, qi: 0.1 },
     rarityLabels: { fan: '凡', liang: '良', qi: '奇' },
     common: [
-        {
-            id: 'C-DMG',
-            name: '锋刃',
-            damage: true,
-            desc: '武器伤害',
-            values: { fan: 0.06, liang: 0.1, qi: 0.15 },
-            effect: 'weaponDamagePct',
-        },
-        {
-            id: 'C-ASPD',
-            name: '疾攻',
-            damage: false,
-            desc: '攻速',
-            values: { fan: 0.05, liang: 0.08, qi: 0.12 },
-            effect: 'attackSpeedPct',
-        },
-        {
-            id: 'C-HP',
-            name: '固本',
-            damage: false,
-            desc: '最大生命',
-            values: { fan: 4, liang: 7, qi: 11 },
-            effect: 'maxHpFlat',
-        },
-        {
-            id: 'C-DR',
-            name: '护体',
-            damage: false,
-            desc: '常驻减伤',
-            values: { fan: 0.03, liang: 0.05, qi: 0.08 },
-            effect: 'damageReducePct',
-        },
-        {
-            id: 'C-QI',
-            name: '吐纳',
-            damage: false,
-            desc: '获气效率',
-            values: { fan: 0.08, liang: 0.12, qi: 0.18 },
-            effect: 'qiGainPct',
-        },
-        {
-            id: 'C-GOLD',
-            name: '觅金',
-            damage: false,
-            desc: '掉金',
-            values: { fan: 0.08, liang: 0.12, qi: 0.2 },
-            effect: 'goldDropPct',
-        },
+        { id: 'C-DMG', name: '锋刃', damage: true, desc: '武器伤害', values: { fan: 0.06, liang: 0.1, qi: 0.15 }, effect: 'weaponDamagePct' },
+        { id: 'C-ASPD', name: '疾攻', damage: false, desc: '攻速', values: { fan: 0.05, liang: 0.08, qi: 0.12 }, effect: 'attackSpeedPct' },
+        { id: 'C-HP', name: '固本', damage: false, desc: '最大生命', values: { fan: 4, liang: 7, qi: 11 }, effect: 'maxHpFlat' },
+        { id: 'C-DR', name: '护体', damage: false, desc: '常驻减伤', values: { fan: 0.03, liang: 0.05, qi: 0.08 }, effect: 'damageReducePct' },
+        { id: 'C-QI', name: '吐纳', damage: false, desc: '获气效率', values: { fan: 0.08, liang: 0.12, qi: 0.18 }, effect: 'qiGainPct' },
+        { id: 'C-GOLD', name: '觅金', damage: false, desc: '掉金', values: { fan: 0.08, liang: 0.12, qi: 0.2 }, effect: 'goldDropPct' },
     ],
     specialty: {
         zheng_hang: [
@@ -106,8 +64,8 @@ const FALLBACK: UpgradeCardsFile = {
 };
 
 /**
- * 升级三选一纯逻辑（draft-upgrade-cards.md）。
- * 不碰节点，只负责抽卡与加成结算。
+ * 升级三选一（draft-upgrade-cards.md + draft-weapons.md）。
+ * 可抽：公共/专精数值卡，以及本角武器池武器卡。
  */
 export class UpgradePickLogic {
     static createMods(): RunUpgradeMods {
@@ -123,32 +81,40 @@ export class UpgradePickLogic {
         };
     }
 
+    /**
+     * @param ownedWeaponTypeIds 已拥有的武器类型 id（装备+背包），用于类型上限 5
+     */
     static rollThree(
         heroId: string,
         mods: RunUpgradeMods,
         file: UpgradeCardsFile | null,
         damageCardMaxStacks = 3,
+        ownedWeaponTypeIds: string[] = [],
     ): RolledUpgradeCard[] {
         const cfg = file ?? FALLBACK;
         const out: RolledUpgradeCard[] = [];
         const used = new Set<string>();
         for (let i = 0; i < 3; i++) {
-            const card = this.rollOne(heroId, mods, cfg, damageCardMaxStacks, used);
+            const card = this.rollOne(heroId, mods, cfg, damageCardMaxStacks, used, ownedWeaponTypeIds);
             if (card) {
                 out.push(card);
                 used.add(card.def.id + ':' + card.rarity);
             }
         }
-        // 保底：不足 3 张时用公共卡填满
         while (out.length < 3) {
             const def = cfg.common[out.length % cfg.common.length];
             const rarity = this.rollRarity(cfg);
-            out.push(this.toRolled(def, rarity, cfg));
+            out.push(this.toStatRolled(def, rarity, cfg));
         }
         return out;
     }
 
     static apply(card: RolledUpgradeCard, mods: RunUpgradeMods): void {
+        if (card.kind === 'weapon') {
+            // 武器入包由导演处理；这里只记叠层占位
+            mods.stacks[card.def.id] = (mods.stacks[card.def.id] ?? 0) + 1;
+            return;
+        }
         const id = card.def.id;
         mods.stacks[id] = (mods.stacks[id] ?? 0) + 1;
         const v = card.value;
@@ -183,7 +149,15 @@ export class UpgradePickLogic {
         cfg: UpgradeCardsFile,
         maxStacks: number,
         used: Set<string>,
+        ownedWeaponTypeIds: string[],
     ): RolledUpgradeCard | null {
+        const weaponWeight = cfg.weaponCardWeight ?? FALLBACK.weaponCardWeight ?? 0.22;
+        const weaponPool = WeaponCatalog.rollableWeapons(heroId, ownedWeaponTypeIds);
+        if (weaponPool.length > 0 && Math.random() < weaponWeight) {
+            const wcard = this.rollWeaponCard(heroId, cfg, used, ownedWeaponTypeIds);
+            if (wcard) return wcard;
+        }
+
         const wantSpecialty = Math.random() < cfg.specialtyWeight;
         const pool = wantSpecialty
             ? (cfg.specialty[heroId] ?? []).concat(cfg.common)
@@ -194,12 +168,45 @@ export class UpgradePickLogic {
             return true;
         });
         if (filtered.length === 0) return null;
-        // 尽量避免同屏重复 ID
         const prefer = filtered.filter((d) => ![...used].some((u) => u.startsWith(d.id + ':')));
         const list = prefer.length > 0 ? prefer : filtered;
         const def = list[Math.floor(Math.random() * list.length)];
         const rarity = this.rollRarity(cfg);
-        return this.toRolled(def, rarity, cfg);
+        return this.toStatRolled(def, rarity, cfg);
+    }
+
+    private static rollWeaponCard(
+        heroId: string,
+        cfg: UpgradeCardsFile,
+        used: Set<string>,
+        ownedWeaponTypeIds: string[],
+    ): RolledUpgradeCard | null {
+        let pool = WeaponCatalog.rollableWeapons(heroId, ownedWeaponTypeIds);
+        const unused = pool.filter((w) => ![...used].some((u) => u.startsWith('WP-' + w.id + ':')));
+        if (unused.length > 0) pool = unused;
+        if (pool.length === 0) return null;
+        const weapon = pool[Math.floor(Math.random() * pool.length)];
+        const rarity = this.rollRarity(cfg);
+        const tag = WeaponCatalog.qualityLabel(rarity, cfg.rarityLabels);
+        const def: UpgradeCardDef = {
+            id: 'WP-' + weapon.id,
+            name: weapon.name,
+            pool: 'weapon',
+            damage: false,
+            desc: '获得武器',
+            values: { fan: 0, liang: 0, qi: 0 },
+            effect: 'grantWeapon',
+        };
+        return {
+            kind: 'weapon',
+            def,
+            rarity,
+            value: 0,
+            rarityText: tag,
+            title: weapon.name,
+            desc: `武器卡 · ${tag}品 · 加入装备/背包`,
+            weapon,
+        };
     }
 
     private static rollRarity(cfg: UpgradeCardsFile): UpgradeRarity {
@@ -210,7 +217,7 @@ export class UpgradePickLogic {
         return 'qi';
     }
 
-    private static toRolled(
+    private static toStatRolled(
         def: UpgradeCardDef,
         rarity: UpgradeRarity,
         cfg: UpgradeCardsFile,
@@ -222,6 +229,7 @@ export class UpgradePickLogic {
                 ? `${def.desc} +${Math.round(value * 100)}%`
                 : `${def.desc} +${value}`;
         return {
+            kind: 'stat',
             def,
             rarity,
             value,

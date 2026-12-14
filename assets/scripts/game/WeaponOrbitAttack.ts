@@ -8,6 +8,7 @@ import {
     UITransform,
     Vec3,
 } from 'cc';
+import { WeaponCatalog, type WeaponDef } from '../data/WeaponCatalog';
 import { resolveActorBodyCenterWorld } from '../view/combat/actorBodyCenter';
 import { EnemyView } from '../view/combat/EnemyView';
 
@@ -22,34 +23,20 @@ export interface StarterWeaponStats {
     damageCoeff: number;
     color: Color;
     shortName: string;
+    weaponId?: string;
 }
 
-const STARTERS: Record<string, StarterWeaponStats> = {
-    zheng_hang: {
-        displayName: '开山斧',
-        shortName: '斧',
-        rangeUnits: 2.2,
-        cooldown: 1.2,
-        damageCoeff: 1.35,
-        color: new Color(255, 200, 60, 255),
-    },
-    su_mo: {
-        displayName: '柳叶飞刀',
-        shortName: '刀',
-        rangeUnits: 3.5,
-        cooldown: 0.7,
-        damageCoeff: 1.05,
-        color: new Color(160, 220, 255, 255),
-    },
-    gu_wu_wang: {
-        displayName: '炎咒符',
-        shortName: '符',
-        rangeUnits: 3.6,
-        cooldown: 0.85,
-        damageCoeff: 1.1,
-        color: new Color(255, 120, 60, 255),
-    },
-};
+function statsFromDef(def: WeaponDef): StarterWeaponStats {
+    return {
+        displayName: def.name,
+        shortName: def.shortName,
+        rangeUnits: def.rangeUnits,
+        cooldown: def.cooldown,
+        damageCoeff: def.damageCoeff,
+        color: new Color(def.color[0], def.color[1], def.color[2], 255),
+        weaponId: def.id,
+    };
+}
 
 interface Projectile {
     node: Node;
@@ -96,7 +83,7 @@ export class WeaponOrbitAttack extends Component {
     private _orbitNode: Node | null = null;
     private _label: Label | null = null;
     private _sprite: Sprite | null = null;
-    private _stats: StarterWeaponStats = STARTERS.zheng_hang;
+    private _stats: StarterWeaponStats = statsFromDef(WeaponCatalog.pickRandom('zheng_hang'));
     private _angle = 0;
     private _spin = 0;
     private _cd = 0.15;
@@ -116,9 +103,14 @@ export class WeaponOrbitAttack extends Component {
         heroId: string,
         onHit?: (damage: number, worldX: number, worldY: number) => void,
         spriteSrc?: Sprite | null,
+        weapon?: WeaponDef | null,
     ): void {
-        this._stats = STARTERS[heroId] ?? STARTERS.zheng_hang;
-        this._onHit = onHit ?? null;
+        const def = weapon ?? WeaponCatalog.pickRandom(heroId);
+        this._stats = statsFromDef(def);
+        // 仅在显式传入时更新；换枪重配时保留原 onHit
+        if (onHit) {
+            this._onHit = onHit;
+        }
         if (spriteSrc) {
             this._spriteFrameSrc = spriteSrc;
         }
@@ -126,6 +118,11 @@ export class WeaponOrbitAttack extends Component {
         this.ensureOrbitVisual();
         this._cdTotal = 0.15;
         this._cd = 0.15;
+    }
+
+    /** 当前环绕武器 id（背包/类型上限用） */
+    public get currentWeaponId(): string {
+        return this._stats.weaponId ?? '';
     }
 
     public get displayName(): string {

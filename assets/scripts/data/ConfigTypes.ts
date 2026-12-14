@@ -70,6 +70,8 @@ export interface UpgradeCardDef {
 
 export interface UpgradeCardsFile {
     specialtyWeight: number;
+    /** 升级三选一抽中武器卡的基础权重（未满 5 类型时） */
+    weaponCardWeight?: number;
     rarityWeights: Record<UpgradeRarity, number>;
     rarityLabels: Record<UpgradeRarity, string>;
     common: UpgradeCardDef[];
