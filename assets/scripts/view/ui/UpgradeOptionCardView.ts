@@ -9,6 +9,7 @@ import {
     Sprite,
     UITransform,
 } from 'cc';
+import { applyUiSolidBg } from './UiSolidBg';
 
 const { ccclass, property } = _decorator;
 
@@ -16,7 +17,7 @@ export type UpgradeCardRarityVisual = 'fan' | 'liang' | 'qi';
 
 /**
  * 升级选项卡：黑色卡面 + 稀有度色带 + 标题/描述。
- * 色块用 Graphics 填充（无 spriteFrame 的 Sprite 在预览里不可见）。
+ * 卡面黑底用 arts/ui/bg-black；色带/外框仍用 Graphics 上色。
  */
 @ccclass('UpgradeOptionCardView')
 export class UpgradeOptionCardView extends Component {
@@ -41,7 +42,6 @@ export class UpgradeOptionCardView extends Component {
     private _built = false;
     private _onClick: (() => void) | null = null;
     private _frameG: Graphics | null = null;
-    private _bgG: Graphics | null = null;
     private _barG: Graphics | null = null;
     private _frameColor = new Color(70, 75, 85, 255);
     private _barColor = new Color(120, 130, 140, 255);
@@ -84,7 +84,7 @@ export class UpgradeOptionCardView extends Component {
     }
 
     public ensureBuilt(): void {
-        if (this._built && this._bgG && this.titleLabel && this.descLabel) {
+        if (this._built && this.background && this.titleLabel && this.descLabel) {
             this.paintBackground();
             return;
         }
@@ -104,7 +104,7 @@ export class UpgradeOptionCardView extends Component {
         this.frame = frameN.getComponent(Sprite);
         this.paintFrame(this._frameColor);
 
-        // 黑色卡面（Graphics，确保可见）
+        // 黑色卡面（bg-black 精灵）
         let bgN = this.node.getChildByName('Background');
         if (!bgN) {
             bgN = new Node('Background');
@@ -112,11 +112,14 @@ export class UpgradeOptionCardView extends Component {
             bgN.addComponent(UITransform).setContentSize(214, 284);
             this.node.addChild(bgN);
         }
-        // 关掉无贴图的 Sprite，避免挡住/误导
-        const legacyBg = bgN.getComponent(Sprite);
-        if (legacyBg) legacyBg.enabled = false;
-        this.background = legacyBg;
-        this._bgG = bgN.getComponent(Graphics) ?? bgN.addComponent(Graphics);
+        const legacyG = bgN.getComponent(Graphics);
+        if (legacyG) {
+            legacyG.clear();
+            legacyG.enabled = false;
+        }
+        const bgSp = bgN.getComponent(Sprite) ?? bgN.addComponent(Sprite);
+        bgSp.sizeMode = Sprite.SizeMode.CUSTOM;
+        this.background = bgSp;
         this.paintBackground();
 
         // 顶部稀有度色带
@@ -211,11 +214,7 @@ export class UpgradeOptionCardView extends Component {
     }
 
     private paintBackground(): void {
-        if (!this._bgG) return;
-        this._bgG.clear();
-        this._bgG.fillColor = new Color(0, 0, 0, 255);
-        this._bgG.rect(-107, -142, 214, 284);
-        this._bgG.fill();
+        applyUiSolidBg(this.background, 'black', Color.WHITE);
     }
 
     private paintFrame(color: Color): void {

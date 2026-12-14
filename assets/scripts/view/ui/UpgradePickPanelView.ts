@@ -11,6 +11,7 @@ import {
     UpgradeOptionCardView,
     type UpgradeCardRarityVisual,
 } from './UpgradeOptionCardView';
+import { applyUiSolidBg } from './UiSolidBg';
 
 const { ccclass, property } = _decorator;
 
@@ -80,8 +81,8 @@ export class UpgradePickPanelView extends Component {
             dim.addComponent(UITransform).setContentSize(1334, 750);
             const sp = dim.addComponent(Sprite);
             sp.sizeMode = Sprite.SizeMode.CUSTOM;
-            sp.color = new Color(0, 0, 0, 180);
             this.node.addChild(dim);
+            applyUiSolidBg(sp, 'black', new Color(255, 255, 255, 180));
         }
 
         let panel = this.node.getChildByName('Panel');
@@ -91,8 +92,9 @@ export class UpgradePickPanelView extends Component {
             panel.addComponent(UITransform).setContentSize(960, 460);
             const sp = panel.addComponent(Sprite);
             sp.sizeMode = Sprite.SizeMode.CUSTOM;
-            sp.color = new Color(45, 42, 40, 230);
             this.node.addChild(panel);
+            // 深色底板：黑底 + 暖灰 tint
+            applyUiSolidBg(sp, 'black', new Color(45, 42, 40, 230));
         }
         this.panel = panel;
 

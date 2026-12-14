@@ -62,8 +62,8 @@ export class BackpackLogic {
     }
 
     /**
-     * 获得武器：优先空装备栏，否则进背包。
-     * 满包返回 false（draft-backpack：不再接受新武器）。
+     * 获得武器：装备栏未满则直接装备；已满则进背包。
+     * 装备+背包皆满返回 full（draft-backpack：不再接受新武器）。
      */
     tryAcquire(item: BackpackWeaponItem): { ok: boolean; where: 'equip' | 'bag' | 'full' } {
         for (let i = 0; i < this.equip.length; i++) {

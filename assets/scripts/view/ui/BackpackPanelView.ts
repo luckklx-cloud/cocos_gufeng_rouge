@@ -10,6 +10,7 @@ import {
     UITransform,
 } from 'cc';
 import type { BackpackLogic } from '../../logic/BackpackLogic';
+import { applyUiSolidBg } from './UiSolidBg';
 
 const { ccclass, property } = _decorator;
 
@@ -101,8 +102,8 @@ export class BackpackPanelView extends Component {
             dim.addComponent(UITransform).setContentSize(1334, 750);
             const sp = dim.addComponent(Sprite);
             sp.sizeMode = Sprite.SizeMode.CUSTOM;
-            sp.color = new Color(0, 0, 0, 200);
             this.node.addChild(dim);
+            applyUiSolidBg(sp, 'black', new Color(255, 255, 255, 200));
             dim.addComponent(Button);
             dim.on(Button.EventType.CLICK, () => this.close(), this);
         }
@@ -114,8 +115,8 @@ export class BackpackPanelView extends Component {
             panel.addComponent(UITransform).setContentSize(1000, 560);
             const sp = panel.addComponent(Sprite);
             sp.sizeMode = Sprite.SizeMode.CUSTOM;
-            sp.color = new Color(245, 245, 248, 255);
             this.node.addChild(panel);
+            applyUiSolidBg(sp, 'white', new Color(245, 245, 248, 255));
         }
         this.panel = panel;
 
