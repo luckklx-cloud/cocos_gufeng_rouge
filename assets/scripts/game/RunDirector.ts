@@ -38,6 +38,7 @@ import { HeroView } from '../view/combat/HeroView';
 import { ZhengHangSpineView } from '../view/combat/ZhengHangSpineView';
 import { EnemyView } from '../view/combat/EnemyView';
 import { EnemyMotor } from '../view/combat/EnemyMotor';
+import { CombatDebugDraw } from '../view/combat/CombatDebugDraw';
 import type { HeroConfig, MonsterConfig } from '../data/ConfigTypes';
 import { UpgradePickLogic, type RolledUpgradeCard, type RunUpgradeMods } from '../logic/UpgradePickLogic';
 import { BackpackLogic } from '../logic/BackpackLogic';
@@ -193,6 +194,7 @@ export class RunDirector extends Component {
         this.wireMotor();
         this.wireGear();
         this.wireWeaponAttack();
+        this.wireCombatDebugDraw();
         this.initBackpack();
         this.ensureWeaponCdSlot();
         this.ensureExpBar();
@@ -455,7 +457,7 @@ export class RunDirector extends Component {
         }
         atk.heroNode = this.heroNode;
         atk.enemyRoot = this.enemyRoot;
-        // 与 Hero 同挂 GameLayer，保证环绕武器一定能看见
+        // 子弹挂 GameLayer；环绕武器本身挂在 Hero 下（见 WeaponOrbitAttack）
         atk.visualParent = this.heroNode?.parent ?? this._gameLayer;
         const spriteSrc =
             this.doorLeft?.getComponent(Sprite) ??
@@ -472,6 +474,18 @@ export class RunDirector extends Component {
         );
         atk.applyUpgradeMods(this._upgradeMods.weaponDamagePct, this._upgradeMods.attackSpeedPct);
         this._weaponAtk = atk;
+    }
+
+    /** 浏览 showFPS 打开时进入调试模式，绘制碰撞(红)/攻击范围(蓝) */
+    private wireCombatDebugDraw(): void {
+        let draw = this.getComponent(CombatDebugDraw);
+        if (!draw) {
+            draw = this.addComponent(CombatDebugDraw);
+        }
+        draw.heroNode = this.heroNode;
+        draw.enemyRoot = this.enemyRoot;
+        draw.weaponAttack = this._weaponAtk;
+        draw.drawParent = this.heroNode?.parent ?? this._gameLayer;
     }
 
     private ensureWeaponCdSlot(): void {
@@ -789,6 +803,12 @@ export class RunDirector extends Component {
         const spine = this.heroNode?.getComponent(ZhengHangSpineView);
         if (spine) {
             spine.enemyRoot = this.enemyRoot;
+        }
+        const debugDraw = this.getComponent(CombatDebugDraw);
+        if (debugDraw) {
+            debugDraw.enemyRoot = this.enemyRoot;
+            debugDraw.heroNode = this.heroNode;
+            debugDraw.weaponAttack = this._weaponAtk;
         }
     }
 

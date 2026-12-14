@@ -165,11 +165,28 @@ export class WeaponOrbitAttack extends Component {
         this._orbitNode = null;
     }
 
+    /** 子弹/特效挂点（与英雄同层）；环绕武器本身挂在英雄节点下 */
     private resolveParent(): Node | null {
         if (this.visualParent?.isValid) {
             return this.visualParent;
         }
         return this.heroNode?.parent ?? null;
+    }
+
+    /** 调试绘制：武器索敌/开火半径（像素） */
+    public getAttackRangePx(): number {
+        return this.attackRangePx();
+    }
+
+    /** 角色内容中心相对节点原点的偏移（脚锚点角色会抬高） */
+    private heroCenterOffset(out: Vec3): void {
+        out.set(0, 0, 0);
+        const ui = this.heroNode?.getComponent(UITransform);
+        if (!ui) {
+            return;
+        }
+        out.x = (0.5 - ui.anchorPoint.x) * ui.contentSize.width;
+        out.y = (0.5 - ui.anchorPoint.y) * ui.contentSize.height;
     }
 
     private clearProjectiles(): void {
@@ -208,16 +225,18 @@ export class WeaponOrbitAttack extends Component {
     }
 
     private ensureOrbitVisual(): void {
-        const parent = this.resolveParent();
-        if (!parent || !this.heroNode?.isValid) {
+        if (!this.heroNode?.isValid) {
             return;
         }
+        // 环绕武器挂在英雄节点下，保证始终以角色为中心（不吃 GameLayer/Room 坐标系差）
         if (this._orbitNode?.isValid) {
+            if (this._orbitNode.parent !== this.heroNode) {
+                this._orbitNode.setParent(this.heroNode);
+            }
             this.applyOrbitLook();
             return;
         }
-        const n = this.createWeaponNode('OrbitWeapon', parent);
-        n.setSiblingIndex(parent.children.length - 1);
+        const n = this.createWeaponNode('OrbitWeapon', this.heroNode);
         this._orbitNode = n;
         this._sprite = n.getComponent(Sprite);
         this._label = n.getChildByName('Tag')?.getComponent(Label) ?? null;
@@ -241,21 +260,16 @@ export class WeaponOrbitAttack extends Component {
 
     private syncOrbitPosition(): void {
         if (!this._orbitNode || !this.heroNode) return;
-        const parent = this.resolveParent();
-        if (!parent) return;
-        this.orbitOffset(this._tmp);
-        this.heroNode.getPosition(this._local);
-        this._local.x += this._tmp.x;
-        this._local.y += this._tmp.y;
-        if (this.heroNode.parent === parent) {
-            this._orbitNode.setPosition(this._local);
-        } else {
-            this.heroNode.getWorldPosition(this._world);
-            this._world.x += this._tmp.x;
-            this._world.y += this._tmp.y;
-            parent.inverseTransformPoint(this._local, this._world);
-            this._orbitNode.setPosition(this._local);
+        if (this._orbitNode.parent !== this.heroNode) {
+            this._orbitNode.setParent(this.heroNode);
         }
+        this.orbitOffset(this._tmp);
+        this.heroCenterOffset(this._local);
+        this._orbitNode.setPosition(
+            this._tmp.x + this._local.x,
+            this._tmp.y + this._local.y,
+            0,
+        );
         this._orbitNode.setRotationFromEuler(0, 0, this._spin);
     }
 
@@ -305,9 +319,10 @@ export class WeaponOrbitAttack extends Component {
             return;
         }
 
-        // 环绕武器不消失：复制一份射出去
+        // 环绕武器不消失：复制一份射出去（挂到与英雄同层，避免跟着英雄转）
         const projNode = this.createWeaponNode('WeaponProjectile', parent);
-        this._orbitNode.getPosition(this._tmp);
+        this._orbitNode.getWorldPosition(this._world);
+        parent.inverseTransformPoint(this._tmp, this._world);
         projNode.setPosition(this._tmp);
         projNode.setRotationFromEuler(0, 0, this._spin);
 
